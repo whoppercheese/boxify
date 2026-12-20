@@ -26,6 +26,7 @@ if [ -z "$NAME" ] && [ "$(hostname)" = raspberrypi ]; then NAME=boxify; fi
 AUDIO="$(get audio)"; AUDIO="${AUDIO:-hifiberry-dac}"
 SETUP_PASSWORD="$(get setup_password)"; SETUP_PASSWORD="${SETUP_PASSWORD:-boxify-setup}"
 READ_ONLY="$(get read_only)"; READ_ONLY="${READ_ONLY:-yes}"
+SSH_KEY="$(get ssh_key)"; SSH_USER="$(get ssh_user)"; SSH_USER="${SSH_USER:-pi}"
 
 # cloud-init (Raspberry Pi Imager settings) may still install packages:
 # don't reboot in the middle of that.
@@ -65,6 +66,27 @@ if [ -n "$NAME" ]; then
     sed -i "s/^127\.0\.1\.1.*/127.0.1.1\t$NAME/" /etc/hosts
   else
     echo "WARNING: invalid name '$NAME', keeping $(hostname)"
+  fi
+fi
+
+# 3b. SSH for developers (Raspberry Pi Imager offers no settings for own images)
+if [ -n "$SSH_KEY" ]; then
+  if ! [[ "$SSH_USER" =~ ^[a-z][a-z0-9-]{0,31}$ ]]; then
+    echo "WARNING: invalid ssh_user '$SSH_USER', SSH not set up"
+  elif ! [[ "$SSH_KEY" =~ ^(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)|sk-[a-z0-9@.-]+)\ [A-Za-z0-9+/=]+ ]]; then
+    echo "WARNING: ssh_key does not look like a public key, SSH not set up"
+  else
+    groups=""; for g in adm audio video input netdev sudo; do getent group "$g" >/dev/null && groups="$groups${groups:+,}$g"; done
+    id "$SSH_USER" >/dev/null 2>&1 || useradd -m -s /bin/bash -G "$groups" "$SSH_USER"
+    echo "$SSH_USER ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/010_boxify-$SSH_USER"; chmod 440 "/etc/sudoers.d/010_boxify-$SSH_USER"
+    home="$(getent passwd "$SSH_USER" | cut -d: -f6)"
+    install -d -m 700 -o "$SSH_USER" -g "$SSH_USER" "$home/.ssh"
+    grep -qxF "$SSH_KEY" "$home/.ssh/authorized_keys" 2>/dev/null || echo "$SSH_KEY" >> "$home/.ssh/authorized_keys"
+    chown "$SSH_USER:$SSH_USER" "$home/.ssh/authorized_keys"; chmod 600 "$home/.ssh/authorized_keys"
+    # keys only, no passwords
+    printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' > /etc/ssh/sshd_config.d/10-boxify.conf
+    systemctl enable -q ssh.service
+    echo "SSH enabled for $SSH_USER (key login only)"
   fi
 fi
 

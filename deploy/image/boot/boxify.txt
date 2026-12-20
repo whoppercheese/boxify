@@ -25,6 +25,12 @@ setup_password=boxify-setup
 # no: only for development.
 read_only=yes
 
+# For developers: SSH login with this public key (one line, e.g.
+# "ssh-ed25519 AAAA… me@laptop"); key login only, no password. The user is
+# created if needed. Raspberry Pi Imager offers no settings for own images.
+#ssh_key=
+#ssh_user=pi
+
 # yes: write a diagnosis to boxify-log.txt on this partition ~2.5 minutes
 # after every start (it is written anyway while the box is not online).
 #debug=no
