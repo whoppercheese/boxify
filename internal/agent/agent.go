@@ -447,7 +447,10 @@ func (a *Agent) CheckSession(ctx context.Context) {
 			}
 		}
 		a.log.Info("spotify session ready", "user", st.Username)
-		a.playSound(sound.Ready)
+		if st.Stopped || st.Paused {
+			a.playSound(sound.Ready)
+		} // else music is playing (e.g. the agent was restarted by an update): stay quiet
+
 	}
 }
 
