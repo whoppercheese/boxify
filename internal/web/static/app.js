@@ -33,6 +33,15 @@ const I18N = {
     wifiAdd: "Add network", wifiConnected: "Connected to {n}", wifiDisconnected: "Not connected", wifiSetup: "Setup mode: the box has opened its own WLAN “{n}”.",
     wifiSaved: "Saved", wifiConnecting: "Saved. The box now connects to the new WLAN – this page will lose the connection. If it fails, the setup WLAN comes back in about a minute.",
     wifiDeleteConfirm: "Forget WLAN {n}?", setupBanner: "Setup mode – add a WLAN", wifiChoose: "— choose —",
+    wifiSetupWhy: "The box can't find any of its saved WLANs, so it opened its own WLAN “{n}”. Add the WLAN available here.",
+    wifiSavedInRange: "in range – password changed?", wifiSavedAway: "not in range", wifiInUse: "in use",
+    wifiKnownHint: "This WLAN is already saved. Saving replaces its password.", wifiUpdate: "Update password",
+    wifiSetupOpenTitle: "Set up the box somewhere else", wifiSetupOpen: "Open setup WLAN now",
+    wifiSetupOpenHint: "The box leaves this WLAN and opens “{n}” (password: the one in the box's settings, default boxify-setup). If nobody uses the setup page for 3 minutes, it returns to its saved WLANs.",
+    wifiSetupOpenConfirm: "The box leaves the current WLAN now and this page loses the connection. Continue?",
+    wifiSetupOpening: "Setup WLAN “{n}” opens in a few seconds. Join it and open http://10.42.0.1/",
+    spotifyPairing: "Waiting for Spotify… This can take up to 30 seconds after you confirmed – no need to try again.",
+    spotifyDone: "Spotify connected ✓", spotifyOpenAgain: "open the link again",
   },
   de: {
     connecting: "verbinde…", online: "bereit", offline: "Box nicht erreichbar", noSpotify: "Spotify nicht verbunden",
@@ -65,6 +74,15 @@ const I18N = {
     wifiAdd: "WLAN hinzufügen", wifiConnected: "Verbunden mit {n}", wifiDisconnected: "Nicht verbunden", wifiSetup: "Einrichtungsmodus: Die Box hat ein eigenes WLAN „{n}“ geöffnet.",
     wifiSaved: "Gespeichert", wifiConnecting: "Gespeichert. Die Box verbindet sich jetzt mit dem neuen WLAN – diese Seite verliert die Verbindung. Klappt es nicht, ist das Einrichtungs-WLAN nach etwa einer Minute wieder da.",
     wifiDeleteConfirm: "WLAN {n} vergessen?", setupBanner: "Einrichtungsmodus – WLAN hinzufügen", wifiChoose: "— auswählen —",
+    wifiSetupWhy: "Die Box findet keins ihrer gespeicherten WLANs und hat deshalb ein eigenes WLAN „{n}“ geöffnet. Trag hier das WLAN ein, das es hier gibt.",
+    wifiSavedInRange: "in Reichweite – Passwort geändert?", wifiSavedAway: "nicht in Reichweite", wifiInUse: "verbunden",
+    wifiKnownHint: "Dieses WLAN ist schon gespeichert. Speichern ersetzt das Passwort.", wifiUpdate: "Passwort aktualisieren",
+    wifiSetupOpenTitle: "Box woanders einrichten", wifiSetupOpen: "Einrichtungs-WLAN jetzt öffnen",
+    wifiSetupOpenHint: "Die Box verlässt dieses WLAN und öffnet „{n}“ (Passwort wie in den Box-Einstellungen, Standard boxify-setup). Benutzt 3 Minuten lang niemand die Einrichtungsseite, kehrt sie zu ihren gespeicherten WLANs zurück.",
+    wifiSetupOpenConfirm: "Die Box verlässt jetzt das aktuelle WLAN, diese Seite verliert die Verbindung. Weiter?",
+    wifiSetupOpening: "Das Einrichtungs-WLAN „{n}“ geht in ein paar Sekunden auf. Verbinden und http://10.42.0.1/ öffnen.",
+    spotifyPairing: "Warte auf Spotify… Nach dem Bestätigen kann das bis zu 30 Sekunden dauern – nicht nochmal versuchen.",
+    spotifyDone: "Spotify verbunden ✓", spotifyOpenAgain: "Link nochmal öffnen",
   },
 };
 const LANG = (navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en";
@@ -139,7 +157,10 @@ function showTab(name) {
 
 // ------------------------------------------------------------------ state polling
 let state = null, settings = null, cards = [], dismissedSeen = sessionStorage.getItem("boxify-dismissed") || "";
+let pollTimer = null;
+// poll is also called right after actions; one timer keeps it a single loop.
 async function poll() {
+  clearTimeout(pollTimer);
   try {
     const data = await api("GET", "/state");
     state = data.state; state.track = data.track; state.user = data.user; state.version = data.version;
@@ -147,12 +168,13 @@ async function poll() {
   } catch (e) {
     $("#conn").textContent = t("offline"); $("#conn").className = "pill bad";
   }
-  setTimeout(poll, document.hidden ? 8000 : 2000);
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(poll, document.hidden ? 8000 : 2000);
 }
 function renderState() {
   const s = state;
   const conn = $("#conn");
-  conn.textContent = s.logged_in ? t("online") : t("noSpotify");
+  conn.textContent = s.logged_in ? t("online") : (pairingSince ? t("connecting") : t("noSpotify"));
   conn.className = "pill " + (s.logged_in ? "ok" : "bad");
 
   const tr = s.track;
@@ -401,14 +423,17 @@ async function loadWifi(scan) {
   try { w = await api("GET", "/wifi"); } catch (e) { return; }
   $("#wifi-card").hidden = !w.available;
   if (!w.available) return;
-  wifiSetup = w.setup_mode;
+  wifiSetup = w.setup_mode; wifiSavedList = w.saved; wifiSetupSSID = w.setup_ssid;
+  $("#wifi-open-setup").closest("details").hidden = w.setup_mode;
+  $("#wifi-open-setup").closest("details").querySelector("p").textContent = t("wifiSetupOpenHint", { n: w.setup_ssid });
   const st = $("#wifi-status"); st.replaceChildren();
-  if (w.setup_mode) st.append(el("p", { class: "hint" }, t("wifiSetup", { n: w.setup_ssid })));
+  if (w.setup_mode) st.append(el("p", { class: "hint" }, t("wifiSetupWhy", { n: w.setup_ssid })));
   else st.append(el("p", {}, w.status.state === "connected" ? t("wifiConnected", { n: (w.saved.find(x => x.name === w.status.connection) || {}).ssid || w.status.connection }) : t("wifiDisconnected")));
   const ul = $("#wifi-saved"); ul.replaceChildren();
   for (const n of w.saved) {
     ul.append(el("li", {}, el("div", { class: "thumb" }, "📶"),
-      el("div", { class: "meta" }, el("div", {}, n.ssid || n.name), el("div", { class: "muted small" }, n.active ? t("online") : "")),
+      el("div", { class: "meta" }, el("div", {}, n.ssid || n.name), el("div", { class: "muted small", "data-ssid": n.ssid },
+        n.active ? t("wifiInUse") : (w.setup_mode ? t("wifiSavedAway") : ""))),
       el("div", { class: "actions" }, el("button", { class: "danger", "aria-label": t("del"), onclick: async () => {
         if (!confirm(t("wifiDeleteConfirm", { n: n.ssid || n.name }))) return;
         try { await api("DELETE", "/wifi/" + encodeURIComponent(n.name)); loadWifi(); } catch (e) { toast(t("errorPrefix") + e.message); }
@@ -416,45 +441,81 @@ async function loadWifi(scan) {
   }
   if (scan !== false) scanWifi();
 }
-let wifiSetup = false;
+let wifiSetup = false, wifiSavedList = [], wifiSetupSSID = "boxify-setup";
+function updateKnownHint() {
+  const known = wifiSavedList.some(n => n.ssid === $("#wifi-ssid").value.trim());
+  $("#wifi-known-hint").hidden = !known;
+  $("#wifi-submit").textContent = known ? t("wifiUpdate") : t("wifiAdd");
+}
+$("#wifi-ssid").addEventListener("input", updateKnownHint);
+$("#wifi-open-setup").addEventListener("click", async () => {
+  if (!confirm(t("wifiSetupOpenConfirm"))) return;
+  try {
+    const r = await api("POST", "/wifi/setup");
+    $("#wifi-status").replaceChildren(el("p", { class: "hint" }, t("wifiSetupOpening", { n: r.ssid })));
+  } catch (e) { toast(t("errorPrefix") + e.message); }
+});
 async function scanWifi() {
   const sel = $("#wifi-ssid-select");
   try {
     const r = await api("GET", "/wifi/scan");
+    if (wifiSetup) { // saved networks that are visible: likely a changed password
+      const seen = new Set(r.networks.map(n => n.ssid));
+      document.querySelectorAll("#wifi-saved [data-ssid]").forEach(d => {
+        if (seen.has(d.dataset.ssid) && !d.textContent.startsWith(t("wifiInUse"))) d.textContent = t("wifiSavedInRange");
+      });
+    }
     sel.replaceChildren(el("option", { value: "" }, t("wifiChoose")),
       r.networks.map(n => el("option", { value: n.ssid }, n.ssid + "  (" + n.signal + "%" + (n.security ? " 🔒" : "") + ")")));
   } catch (e) { /* scanning may fail while the hotspot is open */ }
 }
 $("#wifi-rescan").addEventListener("click", scanWifi);
-$("#wifi-ssid-select").addEventListener("change", e => { if (e.target.value) $("#wifi-ssid").value = e.target.value; });
+$("#wifi-ssid-select").addEventListener("change", e => { if (e.target.value) { $("#wifi-ssid").value = e.target.value; updateKnownHint(); } });
 $("#wifi-form").addEventListener("submit", async ev => {
   ev.preventDefault();
   const f = ev.target;
   try {
     const r = await api("POST", "/wifi", { ssid: f.ssid.value.trim(), password: f.password.value });
-    f.reset();
+    f.reset(); updateKnownHint();
     if (r.connecting) { $("#wifi-status").replaceChildren(el("p", { class: "hint" }, t("wifiConnecting"))); }
     else { toast(t("wifiSaved")); loadWifi(false); }
   } catch (e) { toast(t("errorPrefix") + e.message); }
 });
 
+// Spotify pairing: once the link was opened, show "waiting" (not "not
+// connected") and check every 1.5 s, so nobody pairs twice.
+let pairingSince = 0, spotifyTimer = null;
+async function loadSpotify() {
+  clearTimeout(spotifyTimer);
+  const box = $("#spotify-status");
+  const again = () => { spotifyTimer = setTimeout(() => { if ($("#tab-more").classList.contains("active")) loadSpotify(); }, pairingSince ? 1500 : 4000); };
+  try {
+    const s = (await api("GET", "/state")).state;
+    if (s.logged_in) {
+      box.replaceChildren(el("p", {}, t("spotifyOk", { user: (state && state.user) || "Spotify" })));
+      if (pairingSince) { pairingSince = 0; toast(t("spotifyDone")); poll(); }
+      return;
+    }
+    const a = await api("GET", "/spotify/auth");
+    const link = a.waiting ? el("a", { href: a.url, target: "_blank", rel: "noopener noreferrer", onclick: () => { pairingSince = Date.now(); setTimeout(loadSpotify, 300); } }, a.url.replace("https://", "")) : null;
+    if (pairingSince && Date.now() - pairingSince < 120000) {
+      box.replaceChildren(el("p", { class: "hint" }, el("span", { class: "spinner" }), " ", t("spotifyPairing")),
+        link ? el("p", { class: "muted small" }, t("spotifyOpenAgain") + ": ", link) : "");
+    } else if (a.waiting) {
+      pairingSince = 0;
+      link.className = "button primary";
+      box.replaceChildren(el("p", {}, t("spotifyWait")), el("p", {}, link),
+        el("p", {}, t("spotifyCode") + ": ", el("strong", { class: "mono" }, a.code)));
+    } else {
+      box.replaceChildren(el("p", { class: "muted" }, t("spotifyUnknown")));
+    }
+  } catch (e) { box.replaceChildren(el("p", { class: "error" }, t("errorPrefix") + e.message)); }
+  again();
+}
+
 async function loadMore() {
   loadWifi();
-  const box = $("#spotify-status"); box.replaceChildren();
-  try {
-    const a = await api("GET", "/spotify/auth");
-    if (a.waiting) {
-      box.append(el("p", {}, t("spotifyWait")),
-        el("p", {}, el("a", { class: "button primary", href: a.url, target: "_blank", rel: "noopener noreferrer" }, a.url.replace("https://", ""))),
-        el("p", {}, t("spotifyCode") + ": ", el("strong", { class: "mono" }, a.code)));
-      setTimeout(() => { if ($("#tab-more").classList.contains("active")) loadMore(); }, 5000);
-    } else if (state && state.logged_in) {
-      box.append(el("p", {}, t("spotifyOk", { user: state.user || "Spotify" })));
-    } else {
-      box.append(el("p", { class: "muted" }, t("spotifyUnknown")));
-      setTimeout(() => { if ($("#tab-more").classList.contains("active")) loadMore(); }, 3000);
-    }
-  } catch (e) { box.append(el("p", { class: "error" }, t("errorPrefix") + e.message)); }
+  loadSpotify();
 }
 $("#btn-export").addEventListener("click", async ev => {
   if (!pin) return; // plain link works without PIN

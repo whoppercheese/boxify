@@ -153,6 +153,14 @@ func (m *Manager) Add(ctx context.Context, ssid, psk string, priority int) error
 		return errors.New("password must be 8..63 characters")
 	}
 	name := connPrefix + ssid
+	// One profile per network: replace older ones (also those not made by boxify).
+	if saved, err := m.Saved(ctx); err == nil {
+		for _, s := range saved {
+			if s.SSID == ssid && s.Name != name {
+				_, _ = m.Run(ctx, "nmcli", "connection", "delete", s.Name)
+			}
+		}
+	}
 	_, _ = m.Run(ctx, "nmcli", "connection", "delete", name) // replace if present
 	args := []string{"connection", "add", "type", "wifi", "ifname", m.Interface, "con-name", name, "ssid", ssid,
 		"connection.autoconnect", "yes", "connection.autoconnect-priority", strconv.Itoa(priority)}

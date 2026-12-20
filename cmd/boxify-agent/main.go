@@ -108,7 +108,7 @@ func run(args []string) error {
 
 	srv := &http.Server{
 		Addr:              cfg.Listen,
-		Handler:           (&api.Server{Agent: ag, Store: st, Spotify: lr, PIN: cfg.PIN, Version: version, UI: web.Handler(), Setup: setup}).Handler(),
+		Handler:           (&api.Server{Agent: ag, Store: st, Spotify: lr, PIN: cfg.PIN, Version: version, UI: web.Handler(), Setup: setup, Log: log}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {

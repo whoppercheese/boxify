@@ -261,8 +261,14 @@ func TestWifiUnavailableAndCaptive(t *testing.T) {
 	req := httptest.NewRequest("GET", "http://connectivitycheck.gstatic.com/generate_204", nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != 302 || rec.Header().Get("Location") != "http://10.42.0.1/#wifi" {
-		t.Fatalf("captive: %d %s", rec.Code, rec.Header().Get("Location"))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "http://10.42.0.1/#wifi") {
+		t.Fatalf("captive: %d %s", rec.Code, rec.Body.String())
+	}
+	req = httptest.NewRequest("GET", "http://captive.apple.com/hotspot-detect.html", nil)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), "Success") {
+		t.Fatalf("apple probe must not look like internet: %d %s", rec.Code, rec.Body.String())
 	}
 	req = httptest.NewRequest("GET", "http://10.42.0.1/", nil)
 	rec = httptest.NewRecorder()
