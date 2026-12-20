@@ -77,8 +77,8 @@ func TestStartupSetsVolumeAndPlaysReady(t *testing.T) {
 	e := newEnv(t)
 	e.mock.Emit("x", nil) // no subscribers, no-op
 	e.login()
-	if v := e.mock.Volume(); v != 5 {
-		t.Fatalf("startup volume = %d, want 5", v)
+	if v := e.mock.Volume(); v != 15 {
+		t.Fatalf("startup volume = %d, want 15", v)
 	}
 	if !e.ag.State().LoggedIn {
 		t.Fatal("not logged in")
@@ -224,22 +224,22 @@ func TestVolumeCommandsAreCapped(t *testing.T) {
 	e.put(store.Card{ID: "9003", Kind: store.KindCommand, Command: "vol_set", Arg: 80})
 
 	expect(t, e.card("9001"), ResultCommand)
-	if v := e.mock.Volume(); v != 7 {
-		t.Fatalf("after vol_up = %d, want 7", v)
+	if v := e.mock.Volume(); v != 20 {
+		t.Fatalf("after vol_up = %d, want 20", v)
 	}
 	e.advance(3 * time.Second)
 	expect(t, e.card("9002"), ResultCommand)
-	if v := e.mock.Volume(); v != 5 {
-		t.Fatalf("after vol_down = %d, want 5", v)
+	if v := e.mock.Volume(); v != 15 {
+		t.Fatalf("after vol_down = %d, want 15", v)
 	}
 	e.advance(3 * time.Second)
 	expect(t, e.card("9003"), ResultCommand)
-	if v := e.mock.Volume(); v != 30 {
-		t.Fatalf("vol_set 80 = %d, want capped 30", v)
+	if v := e.mock.Volume(); v != 50 {
+		t.Fatalf("vol_set 80 = %d, want capped 50", v)
 	}
 	// API path is capped too
 	e.ag.Command(context.Background(), "vol_set", 100)
-	if v := e.mock.Volume(); v != 30 {
+	if v := e.mock.Volume(); v != 50 {
 		t.Fatalf("api vol_set = %d", v)
 	}
 }
@@ -248,8 +248,8 @@ func TestExternalVolumeIsPulledBack(t *testing.T) {
 	e := newEnv(t)
 	e.login()
 	e.event("volume", `{"value": 90}`)
-	if v := e.mock.Volume(); v != 30 {
-		t.Fatalf("volume = %d, want 30", v)
+	if v := e.mock.Volume(); v != 50 {
+		t.Fatalf("volume = %d, want 50", v)
 	}
 	e.event("volume", `{"value": 12}`)
 	if v := e.ag.State().Volume; v != 12 {
