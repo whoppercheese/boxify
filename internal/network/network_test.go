@@ -17,6 +17,8 @@ type fakeNM struct {
 	conn      string
 	saved     map[string]string // name -> ssid
 	connectOK bool              // after hotspot down: does a saved network connect?
+	lastAdd   string
+	hotspotUp []string // profile (connection add ...) of each hotspot start
 }
 
 func (f *fakeNM) run(ctx context.Context, name string, args ...string) (string, error) {
@@ -42,12 +44,14 @@ func (f *fakeNM) run(ctx context.Context, name string, args ...string) (string, 
 	case strings.HasPrefix(cmd, "-t -f SSID,SIGNAL,SECURITY"):
 		return "Home:70:WPA2\nHome:40:WPA2\nCafe\\:Guest:55:\n:30:WPA2\n", nil
 	case strings.HasPrefix(cmd, "connection add"):
+		f.lastAdd = cmd
 		f.saved[args[7]] = args[9]
 		return "", nil
 	case strings.HasPrefix(cmd, "connection delete"):
 		delete(f.saved, args[2])
 		return "", nil
-	case strings.HasPrefix(cmd, "device wifi hotspot"):
+	case cmd == "connection up "+HotspotConn:
+		f.hotspotUp = append(f.hotspotUp, f.lastAdd)
 		f.state, f.conn = "connected", HotspotConn
 		return "", nil
 	case cmd == "connection down "+HotspotConn:
@@ -113,6 +117,14 @@ func TestSetupOpensHotspotAndRetry(t *testing.T) {
 	}
 	if !s.Active() || started.Load() != 1 {
 		t.Fatalf("hotspot not started (active=%v started=%d)", s.Active(), started.Load())
+	}
+	f.mu.Lock()
+	prof := f.hotspotUp[0]
+	f.mu.Unlock()
+	for _, want := range []string{"802-11-wireless.mode ap", "wifi-sec.key-mgmt wpa-psk", "wifi-sec.pmf disable", "wifi-sec.psk boxify-setup", "ipv4.method shared"} {
+		if !strings.Contains(prof, want) {
+			t.Errorf("hotspot profile lacks %q: %s", want, prof)
+		}
 	}
 	// no saved network connects: hotspot reopens
 	if s.Retry(ctx, 50*time.Millisecond) || !s.Active() || started.Load() != 2 {

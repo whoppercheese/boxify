@@ -203,12 +203,27 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 }
 
 // StartHotspot opens the setup WLAN.
+//
+// The profile is spelled out instead of using `nmcli device wifi hotspot`:
+// that one enables protected management frames (and WPA3 where offered),
+// which the Pi's brcmfmac chip does not handle in AP mode – the network is
+// visible but phones fail to join with "wrong password".
 func (m *Manager) StartHotspot(ctx context.Context, ssid, password string) error {
-	args := []string{"device", "wifi", "hotspot", "ifname", m.Interface, "con-name", HotspotConn, "ssid", ssid}
+	_, _ = m.Run(ctx, "nmcli", "connection", "delete", HotspotConn) // recreate with current settings
+	args := []string{"connection", "add", "type", "wifi", "ifname", m.Interface, "con-name", HotspotConn, "ssid", ssid,
+		"connection.autoconnect", "no",
+		"802-11-wireless.mode", "ap", "802-11-wireless.band", "bg",
+		"ipv4.method", "shared", "ipv6.method", "disabled"}
 	if password != "" {
-		args = append(args, "password", password)
+		args = append(args,
+			"wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.proto", "rsn",
+			"wifi-sec.pairwise", "ccmp", "wifi-sec.group", "ccmp",
+			"wifi-sec.pmf", "disable", "wifi-sec.psk", password)
 	}
-	_, err := m.Run(ctx, "nmcli", args...)
+	if _, err := m.Run(ctx, "nmcli", args...); err != nil {
+		return err
+	}
+	_, err := m.Run(ctx, "nmcli", "connection", "up", HotspotConn)
 	return err
 }
 
