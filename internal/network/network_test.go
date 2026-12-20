@@ -126,8 +126,8 @@ func TestSetupOpensHotspotAndRetry(t *testing.T) {
 			t.Errorf("hotspot profile lacks %q: %s", want, prof)
 		}
 	}
-	// no saved network connects: hotspot reopens
-	if s.Retry(ctx, 50*time.Millisecond) || !s.Active() || started.Load() != 2 {
+	// no saved network connects: hotspot reopens (quietly)
+	if s.Retry(ctx, 50*time.Millisecond) || !s.Active() || started.Load() != 1 {
 		t.Fatalf("retry without network: active=%v started=%d", s.Active(), started.Load())
 	}
 	// a network connects: setup ends
@@ -148,5 +148,42 @@ func TestSetupStaysQuietWhenConnected(t *testing.T) {
 	s.Run(ctx)
 	if s.Active() {
 		t.Fatal("hotspot opened although connected")
+	}
+}
+
+func TestSetupRetriesSavedNetworksWhenIdle(t *testing.T) {
+	f, m := newFake()
+	s := &Setup{M: m, SSID: "boxify-setup", Password: "boxify-setup", Grace: 0,
+		Interval: 5 * time.Millisecond, RetryEvery: 80 * time.Millisecond, RetryTimeout: 30 * time.Millisecond}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go s.Start(ctx, time.Second)
+	waitFor(t, s.Active)
+	// someone uses the setup page: no retry while in use
+	for i := 0; i < 30; i++ {
+		s.Touch()
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !s.Active() {
+		t.Fatal("retried while the setup page was in use")
+	}
+	// home network is back: the idle retry finds it
+	f.mu.Lock()
+	f.connectOK = true
+	f.mu.Unlock()
+	waitFor(t, func() bool { return !s.Active() })
+	if st, _ := m.Status(ctx); st.State != "connected" || st.Hotspot {
+		t.Fatalf("status %+v", st)
+	}
+}
+
+func waitFor(t *testing.T, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatal("timeout")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }

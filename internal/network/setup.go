@@ -19,11 +19,25 @@ type Setup struct {
 	Log     *slog.Logger
 	// Poll interval (tests use a short one).
 	Interval time.Duration
+	// While the hotspot is open and nobody uses the setup page, close it
+	// every RetryEvery and try the saved networks for RetryTimeout (e.g. the
+	// router at home was only restarting). Defaults 3 min / 45 s.
+	RetryEvery   time.Duration
+	RetryTimeout time.Duration
 
-	mu     sync.Mutex
-	active bool
-	busy   bool
-	ready  bool
+	mu       sync.Mutex
+	active   bool
+	busy     bool
+	ready    bool
+	openedAt time.Time
+	lastUse  time.Time
+}
+
+// Touch marks the setup page as in use; automatic retries wait meanwhile.
+func (s *Setup) Touch() {
+	s.mu.Lock()
+	s.lastUse = time.Now()
+	s.mu.Unlock()
 }
 
 // Ready reports whether NetworkManager was found and setup is running.
@@ -69,16 +83,17 @@ func (s *Setup) log() *slog.Logger {
 	return s.Log
 }
 
-func (s *Setup) start(ctx context.Context) {
+func (s *Setup) start(ctx context.Context, announce bool) {
 	if err := s.M.StartHotspot(ctx, s.SSID, s.Password); err != nil {
 		s.log().Error("starting setup hotspot failed", "err", err)
 		return
 	}
 	s.mu.Lock()
 	s.active = true
+	s.openedAt = time.Now()
 	s.mu.Unlock()
 	s.log().Info("no WLAN – setup hotspot open", "ssid", s.SSID, "address", HotspotAddr)
-	if s.OnStart != nil {
+	if announce && s.OnStart != nil {
 		s.OnStart()
 	}
 }
@@ -89,6 +104,13 @@ func (s *Setup) Run(ctx context.Context) {
 	if interval == 0 {
 		interval = 5 * time.Second
 	}
+	retryEvery, retryTimeout := s.RetryEvery, s.RetryTimeout
+	if retryEvery == 0 {
+		retryEvery = 3 * time.Minute
+	}
+	if retryTimeout == 0 {
+		retryTimeout = 45 * time.Second
+	}
 	lostSince := time.Now() // count from boot
 	for {
 		select {
@@ -97,9 +119,17 @@ func (s *Setup) Run(ctx context.Context) {
 		case <-time.After(interval):
 		}
 		s.mu.Lock()
-		skip := s.active || s.busy
+		active, busy := s.active, s.busy
+		due := active && !busy && time.Since(s.openedAt) >= retryEvery && time.Since(s.lastUse) >= retryEvery
 		s.mu.Unlock()
-		if skip {
+		if due {
+			s.log().Info("setup hotspot idle, trying saved networks")
+			if s.Retry(ctx, retryTimeout) {
+				lostSince = time.Now()
+			}
+			continue
+		}
+		if active || busy {
 			continue
 		}
 		st, err := s.M.Status(ctx)
@@ -111,7 +141,7 @@ func (s *Setup) Run(ctx context.Context) {
 			continue
 		}
 		if time.Since(lostSince) >= s.Grace {
-			s.start(ctx)
+			s.start(ctx, true)
 		}
 	}
 }
@@ -143,6 +173,6 @@ func (s *Setup) Retry(ctx context.Context, timeout time.Duration) bool {
 		return true
 	}
 	s.log().Warn("no saved WLAN connected, reopening setup hotspot")
-	s.start(ctx)
+	s.start(ctx, false)
 	return false
 }
