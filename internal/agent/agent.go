@@ -413,6 +413,28 @@ func (a *Agent) Connected(ctx context.Context) {
 	a.stopped = st.Stopped
 	a.paused = st.Paused
 	a.playing = !st.Stopped && !st.Paused
+	a.adoptLocked(st)
+}
+
+// adoptLocked takes over what go-librespot is playing, e.g. after the agent
+// was restarted by an update while a playlist was playing or paused. Without
+// it the agent doesn't know the active card, and putting that card on again
+// starts it from the beginning instead of pausing.
+func (a *Agent) adoptLocked(st librespot.Status) {
+	if st.Stopped || st.ContextURI == nil || *st.ContextURI == "" || *st.ContextURI == a.activeURI {
+		return
+	}
+	a.activeURI, a.activeCard = *st.ContextURI, ""
+	for _, c := range a.st.Cards() {
+		if c.Kind == store.KindContent && c.URI == a.activeURI {
+			a.activeCard = c.ID
+			break
+		}
+	}
+	if st.Track != nil {
+		a.trackURI = st.Track.URI
+	}
+	a.log.Info("taking over current playback", "uri", a.activeURI, "card", a.activeCard, "paused", st.Paused)
 }
 
 // ---------------------------------------------------------------- session & ticks
