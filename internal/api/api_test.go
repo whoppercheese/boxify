@@ -1,6 +1,9 @@
 package api
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"io"
@@ -15,6 +18,7 @@ import (
 	"github.com/whoppercheese/boxify/internal/librespot/mock"
 	"github.com/whoppercheese/boxify/internal/sound"
 	"github.com/whoppercheese/boxify/internal/store"
+	"github.com/whoppercheese/boxify/internal/web"
 )
 
 func setup(t *testing.T, pin string) (*httptest.Server, *mock.Server) {
@@ -28,7 +32,7 @@ func setup(t *testing.T, pin string) (*httptest.Server, *mock.Server) {
 	lr := librespot.New(m.URL)
 	ag := agent.New(st, lr, sound.NewRecorder(), slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
 	ag.CheckSession(context.Background())
-	srv := httptest.NewServer((&Server{Agent: ag, Store: st, Spotify: lr, PIN: pin, Version: "test"}).Handler())
+	srv := httptest.NewServer((&Server{Agent: ag, Store: st, Spotify: lr, PIN: pin, Version: "test", UI: web.Handler()}).Handler())
 	t.Cleanup(srv.Close)
 	return srv, m
 }
@@ -128,5 +132,95 @@ func TestSpotifyAuth(t *testing.T) {
 	_, out = call(t, "GET", srv.URL+"/api/v1/spotify/auth", "", "")
 	if out["waiting"] != true || out["code"] != "MOCK" {
 		t.Fatalf("%v", out)
+	}
+}
+
+func TestSearchAndResolve(t *testing.T) {
+	srv, _ := setup(t, "")
+	code, out := call(t, "GET", srv.URL+"/api/v1/spotify/search?type=albums&q=Bibi", "", "")
+	items, _ := out["items"].([]any)
+	if code != 200 || len(items) != 1 {
+		t.Fatalf("%d %v", code, out)
+	}
+	if code, _ := call(t, "GET", srv.URL+"/api/v1/spotify/search?type=users&q=x", "", ""); code != 400 {
+		t.Fatalf("bad type accepted: %d", code)
+	}
+	code, out = call(t, "GET", srv.URL+"/api/v1/spotify/resolve?link=https%3A%2F%2Fopen.spotify.com%2Falbum%2F49KpXVMyZ3vTwNfqpUQMWy%3Fsi%3Dx", "", "")
+	if code != 200 || out["uri"] != "spotify:album:49KpXVMyZ3vTwNfqpUQMWy" || out["cover"] != "https://i.scdn.co/image/cover" || out["title"] == nil {
+		t.Fatalf("%d %v", code, out)
+	}
+	if code, _ := call(t, "GET", srv.URL+"/api/v1/spotify/resolve?link=hello", "", ""); code != 400 {
+		t.Fatalf("bad link accepted: %d", code)
+	}
+}
+
+func TestExportImport(t *testing.T) {
+	srv, _ := setup(t, "")
+	call(t, "PUT", srv.URL+"/api/v1/cards/0001", `{"kind":"content","uri":"spotify:album:A"}`, "")
+	resp, _ := http.Get(srv.URL + "/api/v1/export")
+	ex, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	call(t, "DELETE", srv.URL+"/api/v1/cards/0001", "", "")
+	code, out := call(t, "POST", srv.URL+"/api/v1/import", string(ex), "")
+	if code != 200 || out["imported"] != float64(1) {
+		t.Fatalf("%d %v", code, out)
+	}
+	code, _ = call(t, "POST", srv.URL+"/api/v1/import", `{"cards":[{"id":"x","kind":"content"}]}`, "")
+	if code != 400 {
+		t.Fatalf("invalid import: %d", code)
+	}
+}
+
+func tarGz(t *testing.T, files map[string]string) []byte {
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	for name, data := range files {
+		tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(data)), Typeflag: tar.TypeReg})
+		tw.Write([]byte(data))
+	}
+	tw.Close()
+	gz.Close()
+	return buf.Bytes()
+}
+
+func TestPhonieboxUpload(t *testing.T) {
+	srv, _ := setup(t, "")
+	body := tarGz(t, map[string]string{
+		"RPi-Jukebox-RFID/shared/shortcuts/0011111111":          "Bibi\n",
+		"RPi-Jukebox-RFID/shared/audiofolders/Bibi/spotify.txt": "spotify:album:49KpXVMyZ3vTwNfqpUQMWy\n",
+		"RPi-Jukebox-RFID/shared/audiofolders/Bibi/folder.conf": "RESUME=\"ON\"\n",
+		"RPi-Jukebox-RFID/shared/audiofolders/Bibi/big.mp3":     "not read",
+		"RPi-Jukebox-RFID/settings/rfid_trigger_play.conf":      "CMDNEXT=\"0001000001\"\n",
+		"RPi-Jukebox-RFID/settings/Max_Volume_Limit":            "40\n",
+	})
+	resp, err := http.Post(srv.URL+"/api/v1/import/phoniebox", "application/gzip", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out map[string]any
+	json.NewDecoder(resp.Body).Decode(&out)
+	cards, _ := out["cards"].([]any)
+	if resp.StatusCode != 200 || len(cards) != 2 || out["settings"].(map[string]any)["max_volume"] != float64(40) {
+		t.Fatalf("%d %v", resp.StatusCode, out)
+	}
+	resp2, _ := http.Post(srv.URL+"/api/v1/import/phoniebox", "application/gzip", strings.NewReader("garbage"))
+	if resp2.StatusCode != 400 {
+		t.Fatalf("garbage accepted: %d", resp2.StatusCode)
+	}
+}
+
+func TestUIServedWithoutPIN(t *testing.T) {
+	srv, _ := setup(t, "1234")
+	for _, p := range []string{"/", "/app.js", "/style.css"} {
+		resp, err := http.Get(srv.URL + p)
+		if err != nil || resp.StatusCode != 200 {
+			t.Fatalf("%s: %v %d", p, err, resp.StatusCode)
+		}
+		resp.Body.Close()
+	}
+	if code, _ := call(t, "GET", srv.URL+"/api/v1/cards", "", ""); code != 401 {
+		t.Fatalf("api without pin: %d", code)
 	}
 }

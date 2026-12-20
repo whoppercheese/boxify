@@ -44,6 +44,18 @@ func New() *Server {
 	mux.HandleFunc("/auth/code", s.authCode)
 	mux.HandleFunc("/events", s.events)
 	mux.HandleFunc("/player/", s.player)
+	mux.HandleFunc("/search/", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"items": []map[string]any{
+			{"uri": "spotify:album:49KpXVMyZ3vTwNfqpUQMWy", "name": "Result for " + r.URL.Query().Get("q"), "image_url": "https://i.scdn.co/image/x", "artist_names": []string{"Artist"}},
+		}})
+	})
+	mux.HandleFunc("/context/tracks", func(w http.ResponseWriter, r *http.Request) {
+		uri := r.URL.Query().Get("uri")
+		json.NewEncoder(w).Encode(map[string]any{"ready": true, "length": 2, "cached": 2, "uri": uri, "tracks": []map[string]any{
+			{"track": map[string]any{"uri": "spotify:track:1", "name": "One", "album_name": "Album " + uri, "album_cover_url": "https://i.scdn.co/image/cover"}},
+			{"track": map[string]any{"uri": "spotify:track:2", "name": "Two", "album_name": "Album " + uri, "album_cover_url": "https://i.scdn.co/image/cover"}},
+		}})
+	})
 	s.Server = httptest.NewServer(mux)
 	return s
 }

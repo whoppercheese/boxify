@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -229,4 +231,41 @@ func (c *Client) Events(ctx context.Context, out chan<- Event, connected func())
 		}
 		conn.CloseNow()
 	}
+}
+
+// SearchItem is one search result (albums, playlists, shows, artists).
+type SearchItem struct {
+	URI         string   `json:"uri"`
+	Name        string   `json:"name"`
+	ImageURL    string   `json:"image_url"`
+	ArtistNames []string `json:"artist_names,omitempty"`
+	Owner       string   `json:"owner_username,omitempty"`
+	Year        int      `json:"year,omitempty"`
+}
+
+// Search runs /search/{kind} (albums, playlists, shows, artists).
+func (c *Client) Search(ctx context.Context, kind, q string, limit int) ([]SearchItem, error) {
+	var out struct {
+		Items []SearchItem `json:"items"`
+	}
+	v := url.Values{"q": {q}, "limit": {strconv.Itoa(limit)}}
+	err := c.do(ctx, http.MethodGet, "/search/"+kind+"?"+v.Encode(), nil, &out)
+	return out.Items, err
+}
+
+type ContextTracks struct {
+	Ready  bool `json:"ready"`
+	Length int  `json:"length"`
+	Cached int  `json:"cached"`
+	Tracks []struct {
+		Track *Track `json:"track"`
+	} `json:"tracks"`
+}
+
+// ContextTracks lists the tracks of a context. The first call for a context
+// returns Ready=false while go-librespot fetches it in the background.
+func (c *Client) ContextTracks(ctx context.Context, uri string) (ContextTracks, error) {
+	var out ContextTracks
+	err := c.do(ctx, http.MethodGet, "/context/tracks?"+url.Values{"uri": {uri}}.Encode(), nil, &out)
+	return out, err
 }

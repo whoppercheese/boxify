@@ -293,3 +293,43 @@ func abs(v int64) int64 {
 	}
 	return v
 }
+
+// Export is the portable form of a box's configuration.
+type Export struct {
+	Version  int       `json:"version"`
+	Settings *Settings `json:"settings,omitempty"`
+	Cards    []Card    `json:"cards"`
+}
+
+func (s *Store) Export() Export {
+	set := s.Settings()
+	return Export{Version: 1, Settings: &set, Cards: s.Cards()}
+}
+
+// Import adds (or with replace: replaces all) cards and, if given, the
+// settings. Everything is validated first and written in one go.
+func (s *Store) Import(e Export, replace bool) error {
+	for _, c := range e.Cards {
+		if err := c.Validate(); err != nil {
+			return fmt.Errorf("card %s: %w", c.ID, err)
+		}
+	}
+	if e.Settings != nil {
+		if err := e.Settings.Validate(); err != nil {
+			return err
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if replace {
+		s.d.Cards = map[string]Card{}
+		s.d.Resume = map[string]ResumePosition{}
+	}
+	for _, c := range e.Cards {
+		s.d.Cards[c.ID] = c
+	}
+	if e.Settings != nil {
+		s.d.Settings = *e.Settings
+	}
+	return s.saveLocked()
+}

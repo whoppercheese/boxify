@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2f5d50">
+<title>boxify</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icon.svg" alt="" width="28" height="28"><span>boxify</span></div>
+  <div id="conn" class="pill" data-i18n="connecting">…</div>
+</header>
+
+<div id="banners"></div>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" data-tab="now" class="active" data-i18n="tabNow">Now</button>
+  <button role="tab" data-tab="cards" data-i18n="tabCards">Cards</button>
+  <button role="tab" data-tab="settings" data-i18n="tabSettings">Settings</button>
+  <button role="tab" data-tab="more" data-i18n="tabMore">More</button>
+</nav>
+
+<main>
+  <!-- NOW -->
+  <section id="tab-now" class="tab active">
+    <div class="card now">
+      <img id="np-cover" class="cover" alt="" hidden>
+      <div class="cover placeholder" id="np-cover-ph">♪</div>
+      <div class="np-text">
+        <div id="np-title" class="np-title" data-i18n="nothingPlaying">Nothing playing</div>
+        <div id="np-sub" class="muted"></div>
+        <div id="np-card" class="muted small"></div>
+      </div>
+      <div class="progress"><div id="np-progress"></div></div>
+      <div class="controls">
+        <button class="round" data-cmd="prev" aria-label="Previous">⏮</button>
+        <button class="round big" id="btn-playpause" aria-label="Play/Pause">▶</button>
+        <button class="round" data-cmd="next" aria-label="Next">⏭</button>
+      </div>
+      <label class="volume">
+        <span>🔈</span>
+        <input type="range" id="vol" min="0" max="30" step="1">
+        <span id="vol-val" class="small"></span>
+      </label>
+      <div id="vol-max" class="muted small center"></div>
+    </div>
+  </section>
+
+  <!-- CARDS -->
+  <section id="tab-cards" class="tab">
+    <div class="row">
+      <input type="search" id="card-filter" data-i18n-ph="filterCards" placeholder="Filter">
+      <button class="primary" id="btn-new-card" data-i18n="newCard">New card</button>
+    </div>
+    <ul id="card-list" class="list"></ul>
+    <p id="cards-empty" class="muted center" data-i18n="noCards" hidden>No cards yet.</p>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="tab-settings" class="tab">
+    <form id="settings-form" class="card form">
+      <label><span data-i18n="maxVolume">Maximum volume</span> <output data-for="max_volume"></output>
+        <input type="range" name="max_volume" min="1" max="100"></label>
+      <label><span data-i18n="startupVolume">Volume at start</span> <output data-for="startup_volume"></output>
+        <input type="range" name="startup_volume" min="0" max="100"></label>
+      <label><span data-i18n="volumeStep">Volume step (cards)</span>
+        <input type="number" name="volume_step" min="1" max="50"></label>
+      <label><span data-i18n="swipeLock">Ignore the same card again for (seconds)</span>
+        <input type="number" name="second_swipe_lock_seconds" min="0" max="60"></label>
+      <label><span data-i18n="idleShutdown">Switch off after idle minutes (0 = never)</span>
+        <input type="number" name="idle_shutdown_minutes" min="0" max="1440"></label>
+      <label class="check"><input type="checkbox" name="sounds_enabled"> <span data-i18n="soundsEnabled">Status sounds</span></label>
+      <label class="check"><input type="checkbox" name="click_sound"> <span data-i18n="clickSound">Click on every card</span></label>
+      <button class="primary" type="submit" data-i18n="save">Save</button>
+    </form>
+  </section>
+
+  <!-- MORE -->
+  <section id="tab-more" class="tab">
+    <div class="card">
+      <h2>Spotify</h2>
+      <div id="spotify-status"></div>
+    </div>
+    <div class="card">
+      <h2 data-i18n="backup">Backup</h2>
+      <p class="muted small" data-i18n="backupHelp">Cards and settings as a JSON file.</p>
+      <div class="row wrap">
+        <a class="button" href="api/v1/export" id="btn-export" data-i18n="export">Export</a>
+        <label class="button"><span data-i18n="importFile">Import file</span><input type="file" id="import-file" accept="application/json,.json" hidden></label>
+      </div>
+    </div>
+    <div class="card">
+      <h2 data-i18n="phoniebox">Import from Phoniebox</h2>
+      <p class="muted small" data-i18n="phonieboxHelp">Create an archive on the Phoniebox and upload it here:</p>
+      <pre class="code">cd /home/pi && tar czf phoniebox.tar.gz RPi-Jukebox-RFID/settings RPi-Jukebox-RFID/shared/shortcuts --exclude='*.mp3' RPi-Jukebox-RFID/shared/audiofolders</pre>
+      <label class="button"><span data-i18n="chooseArchive">Choose archive</span><input type="file" id="phoniebox-file" accept=".tar,.gz,.tgz,application/gzip,application/x-tar" hidden></label>
+      <div id="phoniebox-preview"></div>
+    </div>
+    <p class="muted small center" id="version"></p>
+  </section>
+</main>
+
+<!-- card editor -->
+<dialog id="editor">
+  <form method="dialog" id="editor-form" class="form">
+    <h2 id="editor-title" data-i18n="editCard">Card</h2>
+    <label><span data-i18n="cardId">Card number</span>
+      <input name="id" required pattern="[0-9]{4,32}" inputmode="numeric" autocomplete="off"></label>
+    <p class="hint small" id="editor-hint" data-i18n="putCardHint">Tip: put the card on the box – its number appears here.</p>
+    <div class="seg" role="radiogroup">
+      <label><input type="radio" name="kind" value="content" checked> <span data-i18n="kindContent">Music / story</span></label>
+      <label><input type="radio" name="kind" value="command"> <span data-i18n="kindCommand">Command</span></label>
+    </div>
+
+    <div id="ed-content">
+      <div class="row">
+        <select id="search-type" aria-label="type">
+          <option value="albums" data-i18n="albums">Albums</option>
+          <option value="playlists" data-i18n="playlists">Playlists</option>
+          <option value="shows" data-i18n="shows">Podcasts</option>
+        </select>
+        <input type="search" id="search-q" data-i18n-ph="searchSpotify" placeholder="Search Spotify or paste a link">
+      </div>
+      <div id="search-results" class="results"></div>
+      <div id="picked" class="picked" hidden>
+        <img id="picked-cover" alt="">
+        <div><div id="picked-title"></div><div id="picked-uri" class="muted small mono"></div></div>
+      </div>
+      <input type="hidden" name="uri">
+      <input type="hidden" name="cover">
+      <label><span data-i18n="title">Title</span><input name="title" maxlength="200"></label>
+      <label class="check"><input type="checkbox" name="resume"> <span data-i18n="resume">Continue where it stopped</span></label>
+      <label class="check"><input type="checkbox" name="shuffle"> <span data-i18n="shuffle">Shuffle</span></label>
+      <label class="check"><input type="checkbox" name="repeat"> <span data-i18n="repeat">Repeat</span></label>
+    </div>
+
+    <div id="ed-command" hidden>
+      <label><span data-i18n="command">Command</span>
+        <select name="command">
+          <option value="stop" data-i18n="cmd_stop">Stop (pause)</option>
+          <option value="next" data-i18n="cmd_next">Next track</option>
+          <option value="prev" data-i18n="cmd_prev">Previous track</option>
+          <option value="vol_up" data-i18n="cmd_vol_up">Louder</option>
+          <option value="vol_down" data-i18n="cmd_vol_down">Quieter</option>
+          <option value="vol_set" data-i18n="cmd_vol_set">Set volume</option>
+          <option value="shuffle_toggle" data-i18n="cmd_shuffle_toggle">Shuffle on/off</option>
+          <option value="random_card" data-i18n="cmd_random_card">Random card</option>
+        </select></label>
+      <label id="ed-arg" hidden><span data-i18n="volumePercent">Volume (%)</span><input type="number" name="arg" min="0" max="100"></label>
+    </div>
+
+    <p id="editor-error" class="error" hidden></p>
+    <div class="row end">
+      <button type="button" id="ed-cancel" data-i18n="cancel">Cancel</button>
+      <button type="submit" class="primary" value="save" data-i18n="save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="pin-dialog">
+  <form method="dialog" class="form">
+    <h2>PIN</h2>
+    <input type="password" id="pin-input" inputmode="numeric" autocomplete="current-password">
+    <div class="row end"><button class="primary" value="ok">OK</button></div>
+  </form>
+</dialog>
+
+<div id="toast" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
