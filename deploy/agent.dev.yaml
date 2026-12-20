@@ -1,0 +1,12 @@
+# boxify-agent on a dev client without hardware:
+# cards via `boxify-agent card <id>`, no sounds, no shutdown.
+box_name: boxify-dev
+data_dir: /var/lib/boxify
+listen: ":8080"
+librespot:
+  url: http://127.0.0.1:3678
+reader:
+  type: none
+sounds:
+  command: []
+shutdown_command: []

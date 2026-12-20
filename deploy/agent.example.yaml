@@ -1,0 +1,22 @@
+# boxify-agent configuration for a Raspberry Pi box.
+# Cards and settings like the volume limit are managed in the web UI,
+# not here.
+
+box_name: boxify
+data_dir: /data/boxify          # persistent partition (root fs is read-only)
+listen: ":8080"                 # local API / web UI
+pin: ""                         # optional PIN for the API / web UI
+
+librespot:
+  url: http://127.0.0.1:3678    # go-librespot API (localhost only)
+
+reader:
+  type: evdev                   # USB RFID reader in keyboard mode
+  # Find yours with: ls /dev/input/by-id/
+  device: /dev/input/by-id/usb-YOUR_READER-event-kbd
+
+sounds:
+  dir: /usr/share/boxify/sounds
+  command: [aplay, -q, -D, default]
+
+shutdown_command: [systemctl, poweroff]

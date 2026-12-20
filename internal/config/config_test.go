@@ -1,0 +1,49 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func write(t *testing.T, s string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "agent.yaml")
+	if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestLoadDefaultsAndOverrides(t *testing.T) {
+	c, err := Load(write(t, "reader:\n  type: none\nlisten: \":9000\"\nsounds:\n  command: []\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Listen != ":9000" || c.Librespot.URL != "http://127.0.0.1:3678" || c.DataDir != "/data/boxify" {
+		t.Fatalf("%+v", c)
+	}
+	if len(c.Sounds.Command) != 0 {
+		t.Fatalf("sounds command not cleared: %v", c.Sounds.Command)
+	}
+}
+
+func TestValidate(t *testing.T) {
+	if _, err := Load(write(t, "reader:\n  type: evdev\n")); err == nil {
+		t.Error("evdev without device accepted")
+	}
+	if _, err := Load(write(t, "reader:\n  type: magic\n")); err == nil {
+		t.Error("unknown reader accepted")
+	}
+	if _, err := Load(write(t, "reader: [")); err == nil {
+		t.Error("broken yaml accepted")
+	}
+}
+
+func TestExampleConfigIsValid(t *testing.T) {
+	for _, f := range []string{"../../deploy/agent.example.yaml", "../../deploy/agent.dev.yaml"} {
+		if _, err := Load(f); err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
+	}
+}
