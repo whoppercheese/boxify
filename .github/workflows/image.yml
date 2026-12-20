@@ -41,7 +41,8 @@ jobs:
           sudo chown -R "$(id -u)" out "$HOME/.cache/boxify-base"
       - name: Boot test (QEMU Raspberry Pi 3)
         run: |
-          sudo apt-get install -y -qq qemu-system-arm qemu-utils >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-arm qemu-utils >/dev/null
           sudo deploy/image/boot-test.sh out/*.img.xz boot-logs
       - name: Boot logs
         if: always()
