@@ -343,8 +343,6 @@ function pick(item) {
   const f = $("#editor-form");
   f.uri.value = item.uri; f.cover.value = safeImg(item.image_url) || "";
   if (item.name) f.title.value = item.name;
-  // audiobooks: continue where it stopped by default
-  if (/^spotify:(album|show):/.test(item.uri) && !editingExisting) f.resume.checked = true;
   showPicked(item);
   $("#search-results").replaceChildren();
 }
