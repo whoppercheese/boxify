@@ -187,3 +187,34 @@ func waitFor(t *testing.T, cond func() bool) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+func TestAddReplacesProfileWithSameSSID(t *testing.T) {
+	f, m := newFake()
+	f.saved["netplan-wlan0-Home"] = "Home"
+	if err := m.Add(context.Background(), "Home", "newpassword", 10); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.saved["netplan-wlan0-Home"]; ok || f.saved["boxify-Home"] != "Home" || len(f.saved) != 1 {
+		t.Fatalf("profiles: %v", f.saved)
+	}
+}
+
+func TestOpenOnRequestAndBackWhenIdle(t *testing.T) {
+	f, m := newFake()
+	f.state, f.conn, f.connectOK = "connected", "boxify-Home", true
+	var started atomic.Int32
+	s := &Setup{M: m, SSID: "boxify-setup", Password: "boxify-setup", Grace: time.Hour,
+		Interval: 5 * time.Millisecond, RetryEvery: 60 * time.Millisecond, RetryTimeout: 50 * time.Millisecond,
+		OnStart: func() { started.Add(1) }}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go s.Start(ctx, time.Second)
+	waitFor(t, s.Ready)
+	if err := s.Open(ctx); err != nil || !s.Active() || started.Load() != 1 {
+		t.Fatalf("open: %v active=%v", err, s.Active())
+	}
+	waitFor(t, func() bool { return !s.Active() })
+	if st, _ := m.Status(ctx); st.Connection != "boxify-Home" {
+		t.Fatalf("not back home: %+v", st)
+	}
+}

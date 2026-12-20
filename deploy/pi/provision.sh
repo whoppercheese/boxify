@@ -33,6 +33,14 @@ die() { printf '[boxify] error: %s\n' "$*" >&2; exit 1; }
 [ -f "$CONFIG_TXT" ] || CONFIG_TXT=/boot/config.txt
 
 # --------------------------------------------------------------- packages
+# Restarting go-librespot stops the music: only do it when its binary,
+# config, unit or the audio config changed.
+librespot_fingerprint() {
+  cat /usr/local/bin/go-librespot "$DATA_DIR/go-librespot/config.yml" \
+      /etc/systemd/system/go-librespot.service /etc/asound.conf 2>/dev/null | sha256sum
+}
+LIBRESPOT_BEFORE="$(librespot_fingerprint)"
+
 log "packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
@@ -269,7 +277,12 @@ for unit in bluetooth.service hciuart.service triggerhappy.service triggerhappy.
   fi
 done
 
-systemctl restart go-librespot boxify-agent
+if [ "$(librespot_fingerprint)" != "$LIBRESPOT_BEFORE" ] || ! systemctl is-active -q go-librespot; then
+  systemctl restart go-librespot
+else
+  log "go-librespot unchanged, keeps playing"
+fi
+systemctl restart boxify-agent
 
 log "done. Web UI: http://${BOX_NAME}.local/"
 if [ "$NEEDS_REBOOT" = 1 ]; then

@@ -92,22 +92,66 @@ func (s *Server) wifiDelete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// captive sends every request for a foreign host to the setup page while the
-// setup hotspot is open. Phones check a known URL after joining a WLAN; the
-// redirect makes them show the boxify page right away.
+func (s *Server) wifiOpenSetup(w http.ResponseWriter, r *http.Request) {
+	if !s.wifiAvailable(w) {
+		return
+	}
+	// Answer first: the hotspot replaces the current WLAN, so this client
+	// is about to lose the connection.
+	writeJSON(w, http.StatusOK, map[string]any{"opening": true, "ssid": s.Setup.SSID})
+	go func() {
+		time.Sleep(time.Second)
+		if err := s.Setup.Open(context.Background()); err != nil {
+			s.log().Error("opening setup WLAN failed", "err", err)
+		}
+	}()
+}
+
+// captivePage is served for every foreign host while the setup hotspot is
+// open. Phones request a known URL after joining a WLAN (Apple:
+// captive.apple.com/hotspot-detect.html, Android: …/generate_204); any
+// answer other than the expected one makes them show this page in their
+// login sheet. A page works more reliably on iOS than a redirect.
+const captivePage = `<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="0;url=http://` + network.HotspotAddr + `/#wifi">
+<title>boxify</title></head><body style="font-family:sans-serif;padding:2em">
+<p><a href="http://` + network.HotspotAddr + `/#wifi">boxify – WLAN einrichten / set up WLAN</a></p></body></html>`
+
+// captive serves captivePage for foreign hosts while the setup hotspot is open.
 func (s *Server) captive(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.Setup != nil && s.Setup.Active() {
-			s.Setup.Touch()
 			host, _, err := net.SplitHostPort(r.Host)
 			if err != nil {
 				host = r.Host
 			}
 			if host != network.HotspotAddr && !strings.HasSuffix(host, ".local") && !strings.HasPrefix(r.URL.Path, "/api/") {
-				http.Redirect(w, r, "http://"+network.HotspotAddr+"/#wifi", http.StatusFound)
+				s.logProbe(host, r.URL.Path)
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.Header().Set("Cache-Control", "no-store")
+				_, _ = w.Write([]byte(captivePage))
 				return
 			}
+			// Only the box's own pages count as "someone is setting up";
+			// background traffic of a phone that remembered the setup WLAN
+			// must not keep the box in setup mode.
+			s.Setup.Touch()
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// logProbe logs captive-portal checks, at most once a minute per host.
+func (s *Server) logProbe(host, path string) {
+	s.probeMu.Lock()
+	defer s.probeMu.Unlock()
+	if s.probeSeen == nil {
+		s.probeSeen = map[string]time.Time{}
+	}
+	if time.Since(s.probeSeen[host]) < time.Minute {
+		return
+	}
+	s.probeSeen[host] = time.Now()
+	s.log().Info("setup mode: request for other host, showing setup page", "host", host, "path", path)
 }

@@ -105,3 +105,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 
 #search-type { width:auto; flex:none; }
 .volume span { white-space: nowrap; }
+
+.spinner{display:inline-block;width:.9em;height:.9em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-.1em;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+details summary{cursor:pointer;margin-top:1em}

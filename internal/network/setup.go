@@ -2,6 +2,7 @@ package network
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -83,19 +84,20 @@ func (s *Setup) log() *slog.Logger {
 	return s.Log
 }
 
-func (s *Setup) start(ctx context.Context, announce bool) {
+func (s *Setup) start(ctx context.Context, announce bool) bool {
 	if err := s.M.StartHotspot(ctx, s.SSID, s.Password); err != nil {
 		s.log().Error("starting setup hotspot failed", "err", err)
-		return
+		return false
 	}
 	s.mu.Lock()
 	s.active = true
 	s.openedAt = time.Now()
 	s.mu.Unlock()
-	s.log().Info("no WLAN – setup hotspot open", "ssid", s.SSID, "address", HotspotAddr)
+	s.log().Info("setup hotspot open", "ssid", s.SSID, "address", HotspotAddr)
 	if announce && s.OnStart != nil {
 		s.OnStart()
 	}
+	return true
 }
 
 // Run watches the connection until ctx is done.
@@ -144,6 +146,28 @@ func (s *Setup) Run(ctx context.Context) {
 			s.start(ctx, true)
 		}
 	}
+}
+
+// Open opens the setup hotspot on request (web UI), even with a working
+// WLAN. The box goes back to its saved networks when the setup page is not
+// used for RetryEvery.
+func (s *Setup) Open(ctx context.Context) error {
+	s.mu.Lock()
+	if s.active || s.busy {
+		s.mu.Unlock()
+		return nil
+	}
+	s.busy = true
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.busy = false
+		s.mu.Unlock()
+	}()
+	if !s.start(ctx, true) {
+		return errors.New("could not open the setup WLAN")
+	}
+	return nil
 }
 
 // Retry closes the hotspot and tries the saved networks; if none connects

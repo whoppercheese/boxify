@@ -435,3 +435,25 @@ func TestTeachThenPlayImmediately(t *testing.T) {
 	e.put(store.Card{ID: "4444", Kind: store.KindContent, URI: album})
 	expect(t, e.card("4444"), ResultPlaying)
 }
+
+func TestRestartWhilePlayingStaysQuiet(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.put(store.Card{ID: "1", Kind: store.KindContent, URI: album})
+	expect(t, e.card("1"), ResultPlaying)
+	e.ag.Command(context.Background(), "vol_set", 33)
+
+	// the agent restarts (update) while go-librespot keeps playing
+	snd := sound.NewRecorder()
+	ag2 := New(e.st, librespot.New(e.mock.URL), snd, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+	ag2.CheckSession(context.Background())
+	if !ag2.State().LoggedIn {
+		t.Fatal("not logged in")
+	}
+	if s := snd.Next(100 * time.Millisecond); s != "" {
+		t.Fatalf("sound %q while music plays", s)
+	}
+	if v := e.mock.Volume(); v != 33 {
+		t.Fatalf("volume changed to %d", v)
+	}
+}

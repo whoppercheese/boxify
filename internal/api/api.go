@@ -8,9 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/whoppercheese/boxify/internal/agent"
@@ -29,6 +31,17 @@ type Server struct {
 	UI http.Handler
 	// Setup manages WLAN and the setup hotspot; nil when not available.
 	Setup *network.Setup
+	Log   *slog.Logger
+
+	probeMu   sync.Mutex
+	probeSeen map[string]time.Time
+}
+
+func (s *Server) log() *slog.Logger {
+	if s.Log == nil {
+		return slog.Default()
+	}
+	return s.Log
 }
 
 func (s *Server) Handler() http.Handler {
@@ -52,6 +65,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/wifi/scan", s.wifiScan)
 	mux.HandleFunc("POST /api/v1/wifi", s.wifiAdd)
 	mux.HandleFunc("DELETE /api/v1/wifi/{name}", s.wifiDelete)
+	mux.HandleFunc("POST /api/v1/wifi/setup", s.wifiOpenSetup)
 	if s.UI != nil {
 		mux.Handle("GET /", s.UI)
 	}

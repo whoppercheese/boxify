@@ -89,8 +89,14 @@
           <div class="row"><select id="wifi-ssid-select"></select><button type="button" id="wifi-rescan" aria-label="scan">↻</button></div>
           <input id="wifi-ssid" name="ssid" maxlength="32" data-i18n-ph="wifiSsidManual" placeholder="Network name" autocomplete="off"></label>
         <label><span data-i18n="wifiPassword">Password</span><input type="password" name="password" autocomplete="off" maxlength="63"></label>
-        <button class="primary" type="submit" data-i18n="wifiAdd">Add network</button>
+        <p id="wifi-known-hint" class="hint" hidden data-i18n="wifiKnownHint"></p>
+        <button class="primary" type="submit" id="wifi-submit" data-i18n="wifiAdd">Add network</button>
       </form>
+      <details class="small">
+        <summary data-i18n="wifiSetupOpenTitle">Open setup WLAN</summary>
+        <p></p>
+        <button type="button" id="wifi-open-setup" data-i18n="wifiSetupOpen">Open setup WLAN now</button>
+      </details>
     </div>
     <div class="card">
       <h2>Spotify</h2>
