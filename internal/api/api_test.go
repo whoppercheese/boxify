@@ -90,7 +90,7 @@ func TestCardFlow(t *testing.T) {
 func TestSettingsAndVolume(t *testing.T) {
 	srv, m := setup(t, "")
 	code, out := call(t, "PUT", srv.URL+"/api/v1/settings", `{"max_volume":20}`, "")
-	if code != 200 || out["max_volume"] != float64(20) || out["startup_volume"] != float64(5) {
+	if code != 200 || out["max_volume"] != float64(20) || out["startup_volume"] != float64(15) {
 		t.Fatalf("%d %v", code, out)
 	}
 	code, _ = call(t, "PUT", srv.URL+"/api/v1/settings", `{"max_volume":500}`, "")

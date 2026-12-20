@@ -12,7 +12,7 @@ func TestPersistAndReload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Settings().MaxVolume != 30 {
+	if s.Settings().MaxVolume != 50 {
 		t.Fatal("defaults not applied")
 	}
 	if err := s.PutCard(Card{ID: "0001", Kind: KindContent, URI: "spotify:album:A", Resume: true}); err != nil {
@@ -68,7 +68,7 @@ func TestValidation(t *testing.T) {
 		}
 	}
 	set := DefaultSettings()
-	set.StartupVolume = 50 // above max
+	set.StartupVolume = 60 // above max
 	if err := s.SetSettings(set); err == nil {
 		t.Error("accepted startup > max")
 	}

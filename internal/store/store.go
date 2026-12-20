@@ -82,9 +82,9 @@ type Settings struct {
 
 func DefaultSettings() Settings {
 	return Settings{
-		MaxVolume:              30,
-		StartupVolume:          5,
-		VolumeStep:             2,
+		MaxVolume:              50,
+		StartupVolume:          15,
+		VolumeStep:             5,
 		SecondSwipeLockSeconds: 2,
 		IdleShutdownMinutes:    15,
 		SoundsEnabled:          true,

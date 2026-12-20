@@ -69,7 +69,7 @@ TLS to Spotify needs a correct clock, and the Pi has no RTC. Rule: **nothing tha
 
 ### 4.3 Network
 - NetworkManager with a list of known WLANs (home, phone hotspots, relatives). Order by priority.
-- **Setup mode:** no known WLAN within 30 s → the box opens its own WLAN `boxify-setup` with a page to pick a network and enter the password, then reboots into normal mode. Plays a "setup mode" sound. (Evaluate comitup / wifi-connect vs. own small implementation.)
+- **Setup mode:** no known WLAN within 45 s → the box opens its own WLAN `boxify-setup` with a page to pick a network and enter the password, then connects to it (or reopens the hotspot). Plays a "setup mode" sound. Own small implementation on NetworkManager (`internal/network`).
 - mDNS name `<box>.local` for the web UI (avahi, started late, not in the boot path).
 - DHCP everywhere; no static IP needed.
 
@@ -113,7 +113,7 @@ One Go binary (static, arm64), systemd service.
 | `shuffle_toggle` | toggle shuffle |
 | `random_card` | play a random content card |
 
-**c) Volume limits:** `max_volume` (default 30), `startup_volume` (5), `volume_step` (2). Every change goes through the cap; changes from outside (Spotify app via Connect, if enabled) are detected via the event stream and pulled back to `max_volume`.
+**c) Volume limits:** `max_volume` (default 50), `startup_volume` (15), `volume_step` (5). Every change goes through the cap; changes from outside (Spotify app via Connect, if enabled) are detected via the event stream and pulled back to `max_volume`.
 
 **d) Resume:** per card. The agent listens to go-librespot events and stores track URI + position on pause, stop and card change.
 
@@ -157,7 +157,7 @@ One Docker Compose project, small (1 vCPU, 512 MB):
 
 | Case | Behaviour |
 |---|---|
-| No known WLAN | setup mode after 30 s, setup sound |
+| No known WLAN | setup mode after 45 s, setup sound |
 | WLAN but no internet / no time sync | "no internet" sound after 60 s; cards play the sound again |
 | Spotify login invalid | "Spotify problem" sound, code in web UI, notification via companion |
 | Content no longer available | "Spotify problem" sound, card marked in the web UI |

@@ -9,6 +9,11 @@ from pathlib import Path
 
 RATE = 44100
 
+# Overall level of all sounds (they play on top of the music, at the
+# mixer's full level; 0.6 is about -4.5 dB).
+GAIN = 0.6
+
+
 def tone(freq, ms, vol=0.35):
     n = int(RATE * ms / 1000)
     fade = int(RATE * 0.01)
@@ -44,7 +49,7 @@ def main(outdir):
             w.setnchannels(2)
             w.setsampwidth(2)
             w.setframerate(RATE)
-            frames = b"".join(struct.pack("<hh", int(s * 32767), int(s * 32767)) for s in samples)
+            frames = b"".join(struct.pack("<hh", int(s * GAIN * 32767), int(s * GAIN * 32767)) for s in samples)
             w.writeframes(frames)
         print(out / f"{name}.wav")
 
