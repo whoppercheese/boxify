@@ -1,0 +1,18 @@
+[Unit]
+Description=boxify: unblock WLAN (rfkill) before NetworkManager
+# Raspberry Pi OS keeps the WLAN soft-blocked until a country is set and
+# saves that state; on the read-only system a stale "blocked" would stay
+# forever and the box could never open its setup WLAN.
+DefaultDependencies=no
+After=systemd-rfkill.service sys-subsystem-net-devices-wlan0.device
+Wants=sys-subsystem-net-devices-wlan0.device
+Before=NetworkManager.service network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/sbin/rfkill unblock wifi
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
