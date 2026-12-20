@@ -1,6 +1,7 @@
 package api
 
 import (
+	"os"
 	"context"
 	"errors"
 	"net"
@@ -34,8 +35,10 @@ func (s *Server) wifiStatus(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadGateway, err)
 		return
 	}
+	host, _ := os.Hostname()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"available": true, "status": st, "saved": saved, "setup_mode": s.Setup.Active(), "setup_ssid": s.Setup.SSID,
+		"host": host, // the address after setup: http://<host>.local/
 	})
 }
 

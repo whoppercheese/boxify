@@ -32,7 +32,8 @@ const I18N = {
     wifi: "WLAN", wifiNetwork: "Network", wifiSsidManual: "or type the network name", wifiPassword: "Password (empty for open networks)",
     wifiAdd: "Add network", wifiConnected: "Connected to {n}", wifiDisconnected: "Not connected", wifiSetup: "Setup mode: the box has opened its own WLAN “{n}”.",
     wifiSaved: "Saved", wifiConnecting: "Saved. The box now connects to the new WLAN – this page will lose the connection. If it fails, the setup WLAN comes back in about a minute.",
-    wifiNext: "Next: connect your phone to {n} again and open http://boxify.local/ (if that doesn't open: look for the device “boxify” in your router's device list).",
+    wifiBefore: "Remember for afterwards: once the box is in your WLAN, this page closes by itself. Then connect your phone to your WLAN again and open",
+    wifiNext: "Next: connect your phone to {n} again and open {u} (if that doesn't open: look for the device “boxify” in your router's device list).",
     wifiDeleteConfirm: "Forget WLAN {n}?", setupBanner: "Setup mode – add a WLAN", wifiChoose: "— choose —",
     wifiSetupWhy: "The box can't find any of its saved WLANs, so it opened its own WLAN “{n}”. Add the WLAN available here.",
     wifiSavedInRange: "in range – password changed?", wifiSavedAway: "not in range", wifiInUse: "in use",
@@ -74,7 +75,8 @@ const I18N = {
     wifi: "WLAN", wifiNetwork: "Netzwerk", wifiSsidManual: "oder Netzwerkname eintippen", wifiPassword: "Passwort (leer bei offenen Netzen)",
     wifiAdd: "WLAN hinzufügen", wifiConnected: "Verbunden mit {n}", wifiDisconnected: "Nicht verbunden", wifiSetup: "Einrichtungsmodus: Die Box hat ein eigenes WLAN „{n}“ geöffnet.",
     wifiSaved: "Gespeichert", wifiConnecting: "Gespeichert. Die Box verbindet sich jetzt mit dem neuen WLAN – diese Seite verliert die Verbindung. Klappt es nicht, ist das Einrichtungs-WLAN nach etwa einer Minute wieder da.",
-    wifiNext: "Danach: Handy wieder mit {n} verbinden und http://boxify.local/ öffnen (klappt das nicht: Gerät „boxify“ in der Geräteliste deines Routers suchen).",
+    wifiBefore: "Merk dir für danach: Sobald die Box in deinem WLAN ist, schließt sich diese Seite von selbst. Dann Handy wieder mit deinem WLAN verbinden und öffnen:",
+    wifiNext: "Danach: Handy wieder mit {n} verbinden und {u} öffnen (klappt das nicht: Gerät „boxify“ in der Geräteliste deines Routers suchen).",
     wifiDeleteConfirm: "WLAN {n} vergessen?", setupBanner: "Einrichtungsmodus – WLAN hinzufügen", wifiChoose: "— auswählen —",
     wifiSetupWhy: "Die Box findet keins ihrer gespeicherten WLANs und hat deshalb ein eigenes WLAN „{n}“ geöffnet. Trag hier das WLAN ein, das es hier gibt.",
     wifiSavedInRange: "in Reichweite – Passwort geändert?", wifiSavedAway: "nicht in Reichweite", wifiInUse: "verbunden",
@@ -441,13 +443,17 @@ async function loadWifi(scan) {
   try { w = await api("GET", "/wifi"); } catch (e) { return; }
   $("#wifi-card").hidden = !w.available;
   if (!w.available) return;
+  wifiHost = w.host || wifiHost;
   wifiSetup = w.setup_mode; wifiSavedList = w.saved; wifiSetupSSID = w.setup_ssid;
   $("#wifi-open-setup").closest("details").hidden = w.setup_mode;
   $("#wifi-open-setup").closest("details").querySelector("p").textContent = t("wifiSetupOpenHint", { n: w.setup_ssid });
   const st = $("#wifi-status");
   if (Date.now() < wifiNoteUntil) return; // keep the "switching WLAN" note until the box really switched
   st.replaceChildren();
-  if (w.setup_mode) st.append(el("p", { class: "hint" }, t("wifiSetupWhy", { n: w.setup_ssid })));
+  if (w.setup_mode) {
+    st.append(el("p", { class: "hint" }, t("wifiSetupWhy", { n: w.setup_ssid })));
+    st.append(el("p", { class: "next-url" }, t("wifiBefore") + " ", el("strong", {}, localURL())));
+  }
   else st.append(el("p", {}, w.status.state === "connected" ? t("wifiConnected", { n: (w.saved.find(x => x.name === w.status.connection) || {}).ssid || w.status.connection }) : t("wifiDisconnected")));
   const ul = $("#wifi-saved"); ul.replaceChildren();
   for (const n of w.saved) {
@@ -461,7 +467,8 @@ async function loadWifi(scan) {
   }
   if (scan !== false) scanWifi();
 }
-let wifiSetup = false, wifiSavedList = [], wifiSetupSSID = "boxify-setup", wifiSeen = new Set();
+let wifiSetup = false, wifiSavedList = [], wifiSetupSSID = "boxify-setup", wifiSeen = new Set(), wifiHost = "";
+function localURL() { return "http://" + (wifiHost || "boxify") + ".local/"; }
 function updateKnownHint() {
   const known = wifiSavedList.some(n => n.ssid === $("#wifi-ssid").value.trim());
   $("#wifi-known-hint").hidden = !known;
@@ -500,7 +507,7 @@ $("#wifi-form").addEventListener("submit", async ev => {
     const r = await api("POST", "/wifi", { ssid: f.ssid.value.trim(), password: f.password.value });
     f.reset(); updateKnownHint();
     if (r.connecting) {
-      $("#wifi-status").replaceChildren(el("p", { class: "hint" }, t("wifiConnecting")), el("p", { class: "hint" }, t("wifiNext", { n: ssid })));
+      $("#wifi-status").replaceChildren(el("p", { class: "hint" }, t("wifiConnecting")), el("p", { class: "hint" }, t("wifiNext", { n: ssid, u: localURL() })));
       wifiNoteUntil = Date.now() + 30000;
     }
     else { toast(t("wifiSaved")); loadWifi(false); }

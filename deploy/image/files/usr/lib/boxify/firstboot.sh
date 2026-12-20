@@ -81,6 +81,9 @@ fi
 echo "cmdline: $(cat "$CMDLINE")"
 
 rm -f /etc/boxify/firstboot
+{ echo "== cloud-init (Raspberry Pi Imager settings)"; cloud-init status --long 2>&1 | head -20
+  echo "ssh: $(systemctl is-enabled ssh.service 2>&1) / $(systemctl is-active ssh.service 2>&1); users: $(getent passwd 1000 | cut -d: -f1)"
+  grep -E "enable_ssh|Enabling|ssh|WARNING|ERROR" /var/log/cloud-init.log 2>/dev/null | tail -20; } >> /data/boxify-firstboot.log 2>&1
 cp /data/boxify-firstboot.log /boot/firmware/boxify-firstboot.log 2>/dev/null || true # readable on any computer
 sync
 echo "=== first boot done, rebooting"
