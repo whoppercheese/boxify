@@ -457,3 +457,26 @@ func TestRestartWhilePlayingStaysQuiet(t *testing.T) {
 		t.Fatalf("volume changed to %d", v)
 	}
 }
+
+func TestRestartAdoptsPlaybackSoSameCardPauses(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.put(store.Card{ID: "1", Kind: store.KindContent, URI: album})
+	expect(t, e.card("1"), ResultPlaying)
+	e.mock.SetPosition("spotify:track:3", 42000) // somewhere in track 3
+
+	// agent restarts (update) while go-librespot keeps playing
+	ag2 := New(e.st, librespot.New(e.mock.URL), sound.NewRecorder(), slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+	ag2.CheckSession(context.Background())
+	ag2.Connected(context.Background())
+	if st := ag2.State(); st.ActiveCard != "1" || st.ActiveURI != album {
+		t.Fatalf("not adopted: %+v", st)
+	}
+	e.mock.ResetCalls()
+	if r := ag2.HandleCard(context.Background(), "1"); r.Result != ResultPaused {
+		t.Fatalf("same card after restart: %+v, want paused", r)
+	}
+	if _, ok := e.mock.LastCall("/player/play"); ok {
+		t.Fatal("playback restarted from the beginning")
+	}
+}
