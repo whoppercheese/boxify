@@ -111,6 +111,7 @@ echo "$VERSION" > "$R/etc/boxify/image-version"
 grep -q overlayroot <(in_root lsinitramfs /boot/firmware/initramfs8 2>/dev/null || true) \
   || { echo "overlayroot missing in initramfs8" >&2; exit 1; }
 log "cmdline: $(cat "$R/boot/firmware/cmdline.txt")"
+log "rfkill state in image: $(for f in "$R"/var/lib/systemd/rfkill/*; do [ -e "$f" ] && printf '%s=%s ' "$(basename "$f")" "$(cat "$f")"; done)"
 log "boot partition: $(find "$R/boot/firmware" -maxdepth 1 \( -name '*.txt' -o -name user-data -o -name meta-data -o -name network-config \) -printf '%f ')"
 log "cloud-init defaults: $(grep -hE '^(hostname|users|- name)' "$R/boot/firmware/user-data" 2>/dev/null | tr '\n' ' ')"
 
