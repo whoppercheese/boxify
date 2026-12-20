@@ -12,10 +12,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/whoppercheese/boxify/internal/agent"
 	"github.com/whoppercheese/boxify/internal/librespot"
 	"github.com/whoppercheese/boxify/internal/librespot/mock"
+	"github.com/whoppercheese/boxify/internal/network"
 	"github.com/whoppercheese/boxify/internal/sound"
 	"github.com/whoppercheese/boxify/internal/store"
 	"github.com/whoppercheese/boxify/internal/web"
@@ -222,5 +224,56 @@ func TestUIServedWithoutPIN(t *testing.T) {
 	}
 	if code, _ := call(t, "GET", srv.URL+"/api/v1/cards", "", ""); code != 401 {
 		t.Fatalf("api without pin: %d", code)
+	}
+}
+
+func TestWifiUnavailableAndCaptive(t *testing.T) {
+	srv, _ := setup(t, "")
+	_, out := call(t, "GET", srv.URL+"/api/v1/wifi", "", "")
+	if out["available"] != false {
+		t.Fatalf("%v", out)
+	}
+	if code, _ := call(t, "GET", srv.URL+"/api/v1/wifi/scan", "", ""); code != 404 {
+		t.Fatalf("scan without NM: %d", code)
+	}
+
+	// setup hotspot active: foreign hosts are redirected to the setup page
+	var cmds []string
+	nm := &network.Manager{Interface: "wlan0", Run: func(ctx context.Context, name string, args ...string) (string, error) {
+		cmds = append(cmds, strings.Join(args, " "))
+		if strings.HasPrefix(strings.Join(args, " "), "-t -f DEVICE") {
+			return "wlan0:disconnected:--\n", nil
+		}
+		return "", nil
+	}}
+	st := &network.Setup{M: nm, SSID: "boxify-setup", Password: "boxify-setup", Grace: 0, Interval: time.Millisecond}
+	ctx, cancel := context.WithCancel(context.Background())
+	go st.Run(ctx)
+	for i := 0; i < 200 && !st.Active(); i++ {
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	if !st.Active() {
+		t.Fatal("setup not active")
+	}
+	s2 := &Server{Store: nil, Setup: st, UI: web.Handler()}
+	h := s2.Handler()
+	req := httptest.NewRequest("GET", "http://connectivitycheck.gstatic.com/generate_204", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != 302 || rec.Header().Get("Location") != "http://10.42.0.1/#wifi" {
+		t.Fatalf("captive: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	req = httptest.NewRequest("GET", "http://10.42.0.1/", nil)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("own address: %d", rec.Code)
+	}
+	req = httptest.NewRequest("POST", "http://10.42.0.1/api/v1/wifi", strings.NewReader(`{"ssid":"Home","password":"secret123"}`))
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"connecting":true`) {
+		t.Fatalf("add: %d %s", rec.Code, rec.Body.String())
 	}
 }

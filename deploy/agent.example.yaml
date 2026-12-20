@@ -20,3 +20,10 @@ sounds:
   command: [aplay, -q, -D, default]
 
 shutdown_command: [systemctl, poweroff]
+
+network:
+  enabled: true                 # WLAN management + setup hotspot (NetworkManager)
+  interface: wlan0
+  setup_ssid: boxify-setup
+  setup_password: boxify-setup  # at least 8 characters
+  grace_seconds: 45             # no WLAN for this long -> open the setup hotspot

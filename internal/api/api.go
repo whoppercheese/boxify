@@ -15,6 +15,7 @@ import (
 
 	"github.com/whoppercheese/boxify/internal/agent"
 	"github.com/whoppercheese/boxify/internal/librespot"
+	"github.com/whoppercheese/boxify/internal/network"
 	"github.com/whoppercheese/boxify/internal/store"
 )
 
@@ -26,6 +27,8 @@ type Server struct {
 	Version string
 	// UI serves the web UI (static files); nil disables it.
 	UI http.Handler
+	// Setup manages WLAN and the setup hotspot; nil when not available.
+	Setup *network.Setup
 }
 
 func (s *Server) Handler() http.Handler {
@@ -45,10 +48,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/export", s.export)
 	mux.HandleFunc("POST /api/v1/import", s.importJSON)
 	mux.HandleFunc("POST /api/v1/import/phoniebox", s.importPhoniebox)
+	mux.HandleFunc("GET /api/v1/wifi", s.wifiStatus)
+	mux.HandleFunc("GET /api/v1/wifi/scan", s.wifiScan)
+	mux.HandleFunc("POST /api/v1/wifi", s.wifiAdd)
+	mux.HandleFunc("DELETE /api/v1/wifi/{name}", s.wifiDelete)
 	if s.UI != nil {
 		mux.Handle("GET /", s.UI)
 	}
-	return s.auth(mux)
+	return s.captive(s.auth(mux))
 }
 
 func (s *Server) auth(next http.Handler) http.Handler {

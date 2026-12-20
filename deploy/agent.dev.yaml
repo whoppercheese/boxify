@@ -10,3 +10,5 @@ reader:
 sounds:
   command: []
 shutdown_command: []
+network:
+  enabled: false

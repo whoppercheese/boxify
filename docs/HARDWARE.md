@@ -45,7 +45,7 @@ boxify's first release supports **USB readers that behave like a keyboard**: the
 
 ## Network
 
-The box needs WLAN with internet access (Spotify streaming). Home WLAN, a relative's WLAN or a phone hotspot all work; networks with a login page (hotels, trains) do not. Several networks can be stored; with no known network the box opens a setup WLAN.
+The box needs WLAN with internet access (Spotify streaming). Home WLAN, a relative's WLAN or a phone hotspot all work; networks with a login page (hotels, trains) do not. Several networks can be stored; with no known network the box opens a setup WLAN (`boxify-setup`, see [INSTALL.md](INSTALL.md#wlan-away-from-home)).
 
 ## Spotify
 

@@ -17,6 +17,7 @@ const (
 	Error      = "error"      // Spotify problem (login, unavailable content, playback errors)
 	NoInternet = "nointernet" // no Spotify session after start
 	Click      = "click"      // optional feedback on every card
+	Setup      = "setup"      // setup hotspot opened (no known WLAN)
 )
 
 type Player interface {

@@ -27,6 +27,7 @@ import (
 	"github.com/whoppercheese/boxify/internal/api"
 	"github.com/whoppercheese/boxify/internal/config"
 	"github.com/whoppercheese/boxify/internal/librespot"
+	"github.com/whoppercheese/boxify/internal/network"
 	"github.com/whoppercheese/boxify/internal/phoniebox"
 	"github.com/whoppercheese/boxify/internal/reader"
 	"github.com/whoppercheese/boxify/internal/sound"
@@ -95,9 +96,24 @@ func run(args []string) error {
 	events := make(chan librespot.Event, 64)
 	go lr.Events(ctx, events, func() { ag.Connected(ctx) })
 
+	var setup *network.Setup
+	if cfg.Network.Enabled {
+		nm := network.New(cfg.Network.Interface)
+		if nm.Available(ctx) {
+			setup = &network.Setup{
+				M: nm, SSID: cfg.Network.SetupSSID, Password: cfg.Network.SetupPassword,
+				Grace:   time.Duration(cfg.Network.GraceSeconds) * time.Second,
+				OnStart: func() { snd.Play(sound.Setup) }, Log: log,
+			}
+			go setup.Run(ctx)
+		} else {
+			log.Info("NetworkManager not available, WLAN management off")
+		}
+	}
+
 	srv := &http.Server{
 		Addr:              cfg.Listen,
-		Handler:           (&api.Server{Agent: ag, Store: st, Spotify: lr, PIN: cfg.PIN, Version: version, UI: web.Handler()}).Handler(),
+		Handler:           (&api.Server{Agent: ag, Store: st, Spotify: lr, PIN: cfg.PIN, Version: version, UI: web.Handler(), Setup: setup}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {

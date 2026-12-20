@@ -1,0 +1,257 @@
+#!/usr/bin/env bash
+# Turn a fresh Raspberry Pi OS Lite (64-bit) into a boxify box.
+#
+# Run as root on the Pi, from a directory that contains:
+#   boxify-agent        (linux/arm64 build)
+#   sounds/*.wav
+#   provision.sh        (this file)
+#
+# Safe to run again (idempotent). Settings via environment variables:
+#   BOX_NAME          device name in Spotify / logs         (default: hostname)
+#   AUDIO             hifiberry-dac | usb | headphones       (default: hifiberry-dac)
+#   ALSA_CARD         ALSA card name for AUDIO=usb          (default: detected)
+#   READER_DEVICE     /dev/input/by-id/...-event-kbd         (default: detected)
+#   GO_LIBRESPOT_VERSION                                     (default: below)
+#   DATA_DIR          persistent data                        (default: /data)
+#   REBOOT=1          reboot at the end if needed
+set -euo pipefail
+
+GO_LIBRESPOT_VERSION="${GO_LIBRESPOT_VERSION:-0.10.8}"
+BOX_NAME="${BOX_NAME:-$(hostname)}"
+AUDIO="${AUDIO:-hifiberry-dac}"
+DATA_DIR="${DATA_DIR:-/data}"
+SRC="$(cd "$(dirname "$0")" && pwd)"
+CONFIG_TXT=/boot/firmware/config.txt
+NEEDS_REBOOT=0
+
+log() { printf '\033[1m[boxify]\033[0m %s\n' "$*"; }
+die() { printf '[boxify] error: %s\n' "$*" >&2; exit 1; }
+
+[ "$(id -u)" = 0 ] || die "run as root"
+[ "$(uname -m)" = aarch64 ] || die "needs a 64-bit OS (uname -m = $(uname -m))"
+[ -x "$SRC/boxify-agent" ] || die "boxify-agent binary missing next to provision.sh"
+[ -f "$CONFIG_TXT" ] || CONFIG_TXT=/boot/config.txt
+
+# --------------------------------------------------------------- packages
+log "packages"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+pkgs=(alsa-utils curl ca-certificates libvorbis0a libvorbisfile3 libogg0 avahi-daemon network-manager dnsmasq-base)
+if apt-cache show libasound2t64 >/dev/null 2>&1; then pkgs+=(libasound2t64); else pkgs+=(libasound2); fi
+apt-get install -y -qq --no-install-recommends "${pkgs[@]}" >/dev/null
+
+# --------------------------------------------------------------- users and dirs
+id boxify >/dev/null 2>&1 || useradd --system --home-dir "$DATA_DIR/go-librespot" --shell /usr/sbin/nologin --groups audio boxify
+install -d -m 755 "$DATA_DIR"
+install -d -m 750 -o boxify -g boxify "$DATA_DIR/go-librespot" "$DATA_DIR/go-librespot/cache"
+install -d -m 755 "$DATA_DIR/boxify" /etc/boxify /usr/share/boxify/sounds
+
+# --------------------------------------------------------------- go-librespot
+current="$(/usr/local/bin/go-librespot --version 2>/dev/null || true)"
+if ! printf '%s' "$current" | grep -q "$GO_LIBRESPOT_VERSION"; then
+  log "go-librespot $GO_LIBRESPOT_VERSION"
+  tmp="$(mktemp -d)"
+  curl -fsSL -o "$tmp/gl.tgz" "https://github.com/devgianlu/go-librespot/releases/download/v${GO_LIBRESPOT_VERSION}/go-librespot_linux_arm64.tar.gz"
+  tar -xzf "$tmp/gl.tgz" -C "$tmp"
+  install -m 755 "$tmp/go-librespot" /usr/local/bin/go-librespot
+  rm -rf "$tmp"
+fi
+if ldd /usr/local/bin/go-librespot | grep -q "not found"; then
+  ldd /usr/local/bin/go-librespot | grep "not found" >&2
+  die "go-librespot is missing libraries"
+fi
+
+cat > "$DATA_DIR/go-librespot/config.yml" <<EOF
+# managed by boxify provision.sh – changes are overwritten
+device_name: ${BOX_NAME}
+device_type: speaker
+log_level: info
+zeroconf_enabled: false
+credentials:
+  type: device_auth
+server:
+  enabled: true
+  address: 127.0.0.1
+  port: 3678
+audio_backend: alsa
+audio_device: default
+bitrate: 160
+external_volume: false
+initial_volume: 5
+volume_steps: 100
+disable_autoplay: true
+prefer_firewall_friendly_ports: true
+cache:
+  enabled: true
+  dir: ${DATA_DIR}/go-librespot/cache
+  size_limit: 1GB
+search:
+  enabled: true
+metadata:
+  enabled: true
+EOF
+chown boxify:boxify "$DATA_DIR/go-librespot/config.yml"
+
+# --------------------------------------------------------------- audio
+log "audio: $AUDIO"
+set_block() { # replace the boxify block in config.txt
+  local body="$1" tmp
+  tmp="$(mktemp)"
+  sed '/^# boxify begin$/,/^# boxify end$/d' "$CONFIG_TXT" > "$tmp"
+  printf '# boxify begin\n%s\n# boxify end\n' "$body" >> "$tmp"
+  if ! cmp -s "$tmp" "$CONFIG_TXT"; then
+    cp "$CONFIG_TXT" "$CONFIG_TXT.bak-boxify"
+    cat "$tmp" > "$CONFIG_TXT"
+    NEEDS_REBOOT=1
+  fi
+  rm -f "$tmp"
+}
+boot_opts=$'[all]\nboot_delay=0\ndisable_splash=1\ndtoverlay=disable-bt'
+case "$AUDIO" in
+  hifiberry-dac)
+    set_block "$boot_opts"$'\ndtparam=audio=off\ndtoverlay=hifiberry-dac'
+    ALSA_CARD="${ALSA_CARD:-sndrpihifiberry}"
+    # the overlay must not be overridden by the default onboard audio line
+    sed -i 's/^dtparam=audio=on/#dtparam=audio=on (disabled by boxify)/' "$CONFIG_TXT"
+    ;;
+  usb)
+    set_block "$boot_opts"$'\ndtparam=audio=off'
+    ALSA_CARD="${ALSA_CARD:-$(aplay -l 2>/dev/null | sed -n 's/^card [0-9]*: \([^ ]*\) .*USB.*/\1/p' | head -1)}"
+    [ -n "$ALSA_CARD" ] || die "no USB sound card found (set ALSA_CARD)"
+    ;;
+  headphones)
+    set_block "$boot_opts"
+    ALSA_CARD="${ALSA_CARD:-Headphones}"
+    ;;
+  *) die "unknown AUDIO=$AUDIO" ;;
+esac
+
+# dmix: go-librespot and the status sounds share the device
+cat > /etc/asound.conf <<EOF
+# managed by boxify provision.sh
+pcm.!default {
+  type plug
+  slave.pcm "boxifymix"
+}
+pcm.boxifymix {
+  type dmix
+  ipc_key 4711
+  ipc_perm 0666
+  slave {
+    pcm "hw:CARD=${ALSA_CARD},DEV=0"
+    rate 44100
+    format S16_LE
+    channels 2
+    period_size 1024
+    buffer_size 8192
+  }
+}
+ctl.!default {
+  type hw
+  card ${ALSA_CARD}
+}
+EOF
+
+# --------------------------------------------------------------- network
+# Setup hotspot: answer every DNS name with the box, so phones show the
+# setup page by themselves after joining "boxify-setup".
+install -d /etc/NetworkManager/dnsmasq-shared.d
+echo "address=/#/10.42.0.1" > /etc/NetworkManager/dnsmasq-shared.d/boxify-captive.conf
+
+# --------------------------------------------------------------- reader
+if [ -z "${READER_DEVICE:-}" ]; then
+  first=""
+  for dev in /dev/input/by-id/*-event-kbd; do
+    [ -e "$dev" ] || continue
+    [ -n "$first" ] || first="$dev"
+    case "${dev,,}" in *rfid*|*reader*|*syc*|*card*) READER_DEVICE="$dev"; break ;; esac
+  done
+  READER_DEVICE="${READER_DEVICE:-$first}"
+fi
+if [ -n "$READER_DEVICE" ]; then
+  log "rfid reader: $READER_DEVICE"
+  reader_cfg="  type: evdev
+  device: ${READER_DEVICE}"
+else
+  log "no rfid reader found – cards only via web UI/API (set READER_DEVICE and run again)"
+  reader_cfg="  type: none"
+fi
+
+# --------------------------------------------------------------- boxify-agent
+log "boxify-agent $("$SRC/boxify-agent" version)"
+install -m 755 "$SRC/boxify-agent" /usr/local/bin/boxify-agent
+cp "$SRC"/sounds/*.wav /usr/share/boxify/sounds/
+if [ ! -f /etc/boxify/agent.yaml ] || grep -q '^# managed by boxify' /etc/boxify/agent.yaml; then
+  cat > /etc/boxify/agent.yaml <<EOF
+# managed by boxify provision.sh – remove this line to keep local changes
+box_name: ${BOX_NAME}
+data_dir: ${DATA_DIR}/boxify
+listen: ":80"
+librespot:
+  url: http://127.0.0.1:3678
+reader:
+${reader_cfg}
+sounds:
+  dir: /usr/share/boxify/sounds
+  command: [aplay, -q, -D, default]
+shutdown_command: [systemctl, poweroff]
+EOF
+fi
+
+# --------------------------------------------------------------- services
+log "services"
+cat > /etc/systemd/system/go-librespot.service <<EOF
+[Unit]
+Description=go-librespot (Spotify) for boxify
+# TLS needs a correct clock: the Pi has no RTC, so wait for NTP.
+After=time-sync.target sound.target
+Wants=time-sync.target
+
+[Service]
+User=boxify
+Group=audio
+Environment=HOME=${DATA_DIR}/go-librespot
+ExecStart=/usr/local/bin/go-librespot --config_dir ${DATA_DIR}/go-librespot
+Restart=always
+RestartSec=3
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+cat > /etc/systemd/system/boxify-agent.service <<EOF
+[Unit]
+Description=boxify agent (RFID cards, playback control, web UI)
+After=sound.target
+Wants=go-librespot.service
+
+[Service]
+ExecStart=/usr/local/bin/boxify-agent -config /etc/boxify/agent.yaml
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable -q systemd-timesyncd systemd-time-wait-sync go-librespot boxify-agent avahi-daemon
+
+# Not needed on a music box; each saves boot time or SD writes.
+for unit in bluetooth.service hciuart.service triggerhappy.service triggerhappy.socket \
+            ModemManager.service NetworkManager-wait-online.service dphys-swapfile.service \
+            apt-daily.timer apt-daily-upgrade.timer man-db.timer e2scrub_all.timer \
+            rpi-eeprom-update.service cups.service cups-browsed.service; do
+  if systemctl list-unit-files "$unit" >/dev/null 2>&1 && systemctl is-enabled -q "$unit" 2>/dev/null; then
+    systemctl disable -q --now "$unit" 2>/dev/null || true
+    log "disabled $unit"
+  fi
+done
+
+systemctl restart go-librespot boxify-agent
+
+log "done. Web UI: http://${BOX_NAME}.local/"
+if [ "$NEEDS_REBOOT" = 1 ]; then
+  log "boot config changed – reboot needed"
+  [ "${REBOOT:-0}" = 1 ] && systemctl reboot
+fi
+exit 0

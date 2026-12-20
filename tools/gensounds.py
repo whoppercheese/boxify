@@ -30,6 +30,8 @@ SOUNDS = {
     "error": tone(523, 180) + tone(415, 180) + tone(330, 320),
     # slow double low: no internet / no Spotify session
     "nointernet": tone(262, 300) + silence(150) + tone(262, 300),
+    # up-down-up: setup hotspot is open, connect with a phone
+    "setup": tone(440, 140) + tone(659, 140) + tone(440, 140) + tone(659, 260),
     # short click on every card (optional)
     "click": tone(1200, 25, 0.25),
 }

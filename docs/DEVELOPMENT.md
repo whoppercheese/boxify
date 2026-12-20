@@ -14,6 +14,9 @@
 | `internal/web` | web UI (plain HTML/CSS/JS, embedded, German/English) |
 | `internal/phoniebox` | importer for Phoniebox v2 cards and settings |
 | `internal/spotifyuri` | share links → Spotify URIs |
+| `internal/network` | WLAN via NetworkManager (`nmcli`), setup hotspot |
+| `deploy/pi/provision.sh` | turns Raspberry Pi OS Lite into a box (see [INSTALL.md](INSTALL.md)) |
+| `tools/deploy-pi.sh` | build + copy + provision over SSH |
 | `internal/sound` | status sounds via an external player (`aplay`) |
 | `deploy/` | example configs and systemd unit |
 | `sounds/` | default status sounds (`tools/gensounds.py`) |
@@ -54,6 +57,10 @@ Any Linux machine/VM/container works:
 | `GET` | `/api/v1/export` | cards + settings as JSON |
 | `POST` | `/api/v1/import` | `{"cards": […], "settings": {…}, "replace": false}` |
 | `POST` | `/api/v1/import/phoniebox` | body: `.tar`/`.tar.gz` of a Phoniebox → preview (apply with `/import`) |
+| `GET` | `/api/v1/wifi` | WLAN status, saved networks, setup mode |
+| `GET` | `/api/v1/wifi/scan` | visible networks |
+| `POST` | `/api/v1/wifi` | `{"ssid": "…", "password": "…"}` – save (in setup mode: leave the hotspot and connect) |
+| `DELETE` | `/api/v1/wifi/{name}` | forget a saved network |
 | `GET` | `/healthz` | |
 
 With `pin` set in the config, send it as `X-Boxify-Pin` (the web UI asks for it).
