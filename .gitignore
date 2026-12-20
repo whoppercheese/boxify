@@ -1,0 +1,15 @@
+# build output
+/bin/
+/dist/
+*.test
+*.out
+
+# local config and secrets
+.env
+*.local.yaml
+state.json
+
+# editors / OS
+.idea/
+.vscode/
+.DS_Store
