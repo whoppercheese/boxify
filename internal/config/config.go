@@ -27,6 +27,20 @@ type Config struct {
 	Sounds    Sounds    `yaml:"sounds"`
 	// Command run for idle shutdown. Empty disables shutdown.
 	ShutdownCommand []string `yaml:"shutdown_command"`
+
+	Network Network `yaml:"network"`
+}
+
+type Network struct {
+	// Manage WLAN through NetworkManager and open a setup hotspot when no
+	// known network is in range. Ignored when NetworkManager is not running.
+	Enabled   bool   `yaml:"enabled"`
+	Interface string `yaml:"interface"`
+	// Name and password (8+ characters) of the setup hotspot.
+	SetupSSID     string `yaml:"setup_ssid"`
+	SetupPassword string `yaml:"setup_password"`
+	// Seconds without a WLAN connection before the hotspot opens.
+	GraceSeconds int `yaml:"grace_seconds"`
 }
 
 type Librespot struct {
@@ -63,6 +77,13 @@ func Default() Config {
 			Command: []string{"aplay", "-q"},
 		},
 		ShutdownCommand: []string{"systemctl", "poweroff"},
+		Network: Network{
+			Enabled:       true,
+			Interface:     "wlan0",
+			SetupSSID:     "boxify-setup",
+			SetupPassword: "boxify-setup",
+			GraceSeconds:  45,
+		},
 	}
 }
 
@@ -94,6 +115,9 @@ func (c Config) Validate() error {
 	}
 	if c.Librespot.URL == "" {
 		return fmt.Errorf("librespot.url is required")
+	}
+	if c.Network.Enabled && c.Network.SetupPassword != "" && len(c.Network.SetupPassword) < 8 {
+		return fmt.Errorf("network.setup_password must have at least 8 characters")
 	}
 	return nil
 }

@@ -1,0 +1,140 @@
+package network
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// fakeNM simulates nmcli.
+type fakeNM struct {
+	mu        sync.Mutex
+	calls     []string
+	state     string // device state of wlan0
+	conn      string
+	saved     map[string]string // name -> ssid
+	connectOK bool              // after hotspot down: does a saved network connect?
+}
+
+func (f *fakeNM) run(ctx context.Context, name string, args ...string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	cmd := strings.Join(args, " ")
+	f.calls = append(f.calls, cmd)
+	switch {
+	case cmd == "-t general status":
+		return "connected:full\n", nil
+	case strings.HasPrefix(cmd, "-t -f DEVICE,STATE,CONNECTION"):
+		return "wlan0:" + f.state + ":" + f.conn + "\nlo:connected (externally):lo\n", nil
+	case strings.HasPrefix(cmd, "-t -f NAME,TYPE,ACTIVE"):
+		var b strings.Builder
+		for n := range f.saved {
+			b.WriteString(strings.ReplaceAll(n, ":", `\:`) + ":802-11-wireless:no\n")
+		}
+		b.WriteString("Wired:802-3-ethernet:no\n")
+		return b.String(), nil
+	case strings.HasPrefix(cmd, "-t -f 802-11-wireless.ssid"):
+		n := args[len(args)-1]
+		return "802-11-wireless.ssid:" + f.saved[n] + "\nconnection.autoconnect-priority:10\n", nil
+	case strings.HasPrefix(cmd, "-t -f SSID,SIGNAL,SECURITY"):
+		return "Home:70:WPA2\nHome:40:WPA2\nCafe\\:Guest:55:\n:30:WPA2\n", nil
+	case strings.HasPrefix(cmd, "connection add"):
+		f.saved[args[7]] = args[9]
+		return "", nil
+	case strings.HasPrefix(cmd, "connection delete"):
+		delete(f.saved, args[2])
+		return "", nil
+	case strings.HasPrefix(cmd, "device wifi hotspot"):
+		f.state, f.conn = "connected", HotspotConn
+		return "", nil
+	case cmd == "connection down "+HotspotConn:
+		if f.connectOK {
+			f.state, f.conn = "connected", "boxify-Home"
+		} else {
+			f.state, f.conn = "disconnected", "--"
+		}
+		return "", nil
+	}
+	return "", nil
+}
+
+func newFake() (*fakeNM, *Manager) {
+	f := &fakeNM{state: "disconnected", conn: "--", saved: map[string]string{}}
+	return f, &Manager{Run: f.run, Interface: "wlan0"}
+}
+
+func TestSplitTerse(t *testing.T) {
+	got := splitTerse(`Cafe\:Guest:55:`)
+	if len(got) != 3 || got[0] != "Cafe:Guest" || got[1] != "55" || got[2] != "" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestScanSavedAddDelete(t *testing.T) {
+	f, m := newFake()
+	ctx := context.Background()
+	vis, err := m.Scan(ctx)
+	if err != nil || len(vis) != 2 || vis[0].SSID != "Home" || vis[0].Signal != 70 || vis[1].SSID != "Cafe:Guest" {
+		t.Fatalf("%+v %v", vis, err)
+	}
+	if err := m.Add(ctx, "Home", "short", 10); err == nil {
+		t.Fatal("short password accepted")
+	}
+	if err := m.Add(ctx, "Home", "longenough", 10); err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := m.Saved(ctx)
+	if len(saved) != 1 || saved[0].Name != "boxify-Home" || saved[0].SSID != "Home" {
+		t.Fatalf("%+v", saved)
+	}
+	if err := m.Delete(ctx, HotspotConn); err == nil {
+		t.Fatal("hotspot deletable")
+	}
+	m.Delete(ctx, "boxify-Home")
+	if len(f.saved) != 0 {
+		t.Fatal("not deleted")
+	}
+}
+
+func TestSetupOpensHotspotAndRetry(t *testing.T) {
+	f, m := newFake()
+	var started atomic.Int32
+	s := &Setup{M: m, SSID: "boxify-setup", Password: "boxify-setup", Grace: 50 * time.Millisecond,
+		Interval: 10 * time.Millisecond, OnStart: func() { started.Add(1) }}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go s.Run(ctx)
+	deadline := time.Now().Add(2 * time.Second)
+	for !s.Active() && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !s.Active() || started.Load() != 1 {
+		t.Fatalf("hotspot not started (active=%v started=%d)", s.Active(), started.Load())
+	}
+	// no saved network connects: hotspot reopens
+	if s.Retry(ctx, 50*time.Millisecond) || !s.Active() || started.Load() != 2 {
+		t.Fatalf("retry without network: active=%v started=%d", s.Active(), started.Load())
+	}
+	// a network connects: setup ends
+	f.mu.Lock()
+	f.connectOK = true
+	f.mu.Unlock()
+	if !s.Retry(ctx, time.Second) || s.Active() {
+		t.Fatal("retry with network did not finish setup")
+	}
+}
+
+func TestSetupStaysQuietWhenConnected(t *testing.T) {
+	f, m := newFake()
+	f.state, f.conn = "connected", "boxify-Home"
+	s := &Setup{M: m, SSID: "x", Grace: 30 * time.Millisecond, Interval: 5 * time.Millisecond}
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	s.Run(ctx)
+	if s.Active() {
+		t.Fatal("hotspot opened although connected")
+	}
+}

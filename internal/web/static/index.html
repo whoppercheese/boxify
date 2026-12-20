@@ -80,6 +80,18 @@
 
   <!-- MORE -->
   <section id="tab-more" class="tab">
+    <div class="card" id="wifi-card" hidden>
+      <h2 data-i18n="wifi">WLAN</h2>
+      <div id="wifi-status" class="small"></div>
+      <ul id="wifi-saved" class="list"></ul>
+      <form id="wifi-form" class="form">
+        <label><span data-i18n="wifiNetwork">Network</span>
+          <div class="row"><select id="wifi-ssid-select"></select><button type="button" id="wifi-rescan" aria-label="scan">↻</button></div>
+          <input id="wifi-ssid" name="ssid" maxlength="32" data-i18n-ph="wifiSsidManual" placeholder="Network name" autocomplete="off"></label>
+        <label><span data-i18n="wifiPassword">Password</span><input type="password" name="password" autocomplete="off" maxlength="63"></label>
+        <button class="primary" type="submit" data-i18n="wifiAdd">Add network</button>
+      </form>
+    </div>
     <div class="card">
       <h2>Spotify</h2>
       <div id="spotify-status"></div>

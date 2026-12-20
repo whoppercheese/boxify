@@ -15,6 +15,10 @@ Boxes like the Phoniebox work, but Spotify support tends to break: several login
 - **Parent-friendly:** web UI on the box (`http://boxify.local`) to teach cards, set a volume limit and change WLANs.
 - **Optional companion server** for homelab users: nightly playback check, notifications, updates, config backup.
 
+## Install
+
+See [docs/INSTALL.md](docs/INSTALL.md).
+
 ## What you need
 
 A Raspberry Pi (3B or newer, or Zero 2 W), a DAC or amplifier and a speaker, a USB RFID reader, RFID cards, a decent power supply, and a Spotify Premium account. Details and options: [docs/HARDWARE.md](docs/HARDWARE.md).

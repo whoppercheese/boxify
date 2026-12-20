@@ -29,6 +29,10 @@ const I18N = {
     importDone: "Imported {n} cards", importPreview: "{n} cards found", importApply: "Import", importReplace: "Replace all existing cards",
     importSettings: "Also take over the settings (volume, …)", warnings: "Notes",
     version: "boxify {v}", cardsTotal: "{n} cards", errorPrefix: "Error: ", wrongPin: "Wrong PIN",
+    wifi: "WLAN", wifiNetwork: "Network", wifiSsidManual: "or type the network name", wifiPassword: "Password (empty for open networks)",
+    wifiAdd: "Add network", wifiConnected: "Connected to {n}", wifiDisconnected: "Not connected", wifiSetup: "Setup mode: the box has opened its own WLAN “{n}”.",
+    wifiSaved: "Saved", wifiConnecting: "Saved. The box now connects to the new WLAN – this page will lose the connection. If it fails, the setup WLAN comes back in about a minute.",
+    wifiDeleteConfirm: "Forget WLAN {n}?", setupBanner: "Setup mode – add a WLAN", wifiChoose: "— choose —",
   },
   de: {
     connecting: "verbinde…", online: "bereit", offline: "Box nicht erreichbar", noSpotify: "Spotify nicht verbunden",
@@ -57,6 +61,10 @@ const I18N = {
     importDone: "{n} Karten übernommen", importPreview: "{n} Karten gefunden", importApply: "Übernehmen", importReplace: "Alle vorhandenen Karten ersetzen",
     importSettings: "Auch die Einstellungen übernehmen (Lautstärke, …)", warnings: "Hinweise",
     version: "boxify {v}", cardsTotal: "{n} Karten", errorPrefix: "Fehler: ", wrongPin: "Falsche PIN",
+    wifi: "WLAN", wifiNetwork: "Netzwerk", wifiSsidManual: "oder Netzwerkname eintippen", wifiPassword: "Passwort (leer bei offenen Netzen)",
+    wifiAdd: "WLAN hinzufügen", wifiConnected: "Verbunden mit {n}", wifiDisconnected: "Nicht verbunden", wifiSetup: "Einrichtungsmodus: Die Box hat ein eigenes WLAN „{n}“ geöffnet.",
+    wifiSaved: "Gespeichert", wifiConnecting: "Gespeichert. Die Box verbindet sich jetzt mit dem neuen WLAN – diese Seite verliert die Verbindung. Klappt es nicht, ist das Einrichtungs-WLAN nach etwa einer Minute wieder da.",
+    wifiDeleteConfirm: "WLAN {n} vergessen?", setupBanner: "Einrichtungsmodus – WLAN hinzufügen", wifiChoose: "— auswählen —",
   },
 };
 const LANG = (navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en";
@@ -177,7 +185,10 @@ function renderState() {
 function renderBanners() {
   const b = $("#banners"); b.replaceChildren();
   const s = state; if (!s) return;
-  if (!s.logged_in) {
+  if (wifiSetup) {
+    b.append(el("div", { class: "banner" }, el("span", {}, t("setupBanner")),
+      el("button", { class: "primary", onclick: () => showTab("more") }, "WLAN →")));
+  } else if (!s.logged_in) {
     b.append(el("div", { class: "banner bad" }, el("span", {}, t("noSpotify")),
       el("button", { onclick: () => showTab("more") }, "Spotify →")));
   }
@@ -385,7 +396,50 @@ $("#settings-form").addEventListener("submit", async ev => {
 });
 
 // ------------------------------------------------------------------ more
+async function loadWifi(scan) {
+  let w;
+  try { w = await api("GET", "/wifi"); } catch (e) { return; }
+  $("#wifi-card").hidden = !w.available;
+  if (!w.available) return;
+  wifiSetup = w.setup_mode;
+  const st = $("#wifi-status"); st.replaceChildren();
+  if (w.setup_mode) st.append(el("p", { class: "hint" }, t("wifiSetup", { n: w.setup_ssid })));
+  else st.append(el("p", {}, w.status.state === "connected" ? t("wifiConnected", { n: w.status.connection }) : t("wifiDisconnected")));
+  const ul = $("#wifi-saved"); ul.replaceChildren();
+  for (const n of w.saved) {
+    ul.append(el("li", {}, el("div", { class: "thumb" }, "📶"),
+      el("div", { class: "meta" }, el("div", {}, n.ssid || n.name), el("div", { class: "muted small" }, n.active ? t("online") : "")),
+      el("div", { class: "actions" }, el("button", { class: "danger", "aria-label": t("del"), onclick: async () => {
+        if (!confirm(t("wifiDeleteConfirm", { n: n.ssid || n.name }))) return;
+        try { await api("DELETE", "/wifi/" + encodeURIComponent(n.name)); loadWifi(); } catch (e) { toast(t("errorPrefix") + e.message); }
+      } }, "🗑"))));
+  }
+  if (scan !== false) scanWifi();
+}
+let wifiSetup = false;
+async function scanWifi() {
+  const sel = $("#wifi-ssid-select");
+  try {
+    const r = await api("GET", "/wifi/scan");
+    sel.replaceChildren(el("option", { value: "" }, t("wifiChoose")),
+      r.networks.map(n => el("option", { value: n.ssid }, n.ssid + "  (" + n.signal + "%" + (n.security ? " 🔒" : "") + ")")));
+  } catch (e) { /* scanning may fail while the hotspot is open */ }
+}
+$("#wifi-rescan").addEventListener("click", scanWifi);
+$("#wifi-ssid-select").addEventListener("change", e => { if (e.target.value) $("#wifi-ssid").value = e.target.value; });
+$("#wifi-form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const f = ev.target;
+  try {
+    const r = await api("POST", "/wifi", { ssid: f.ssid.value.trim(), password: f.password.value });
+    f.reset();
+    if (r.connecting) { $("#wifi-status").replaceChildren(el("p", { class: "hint" }, t("wifiConnecting"))); }
+    else { toast(t("wifiSaved")); loadWifi(false); }
+  } catch (e) { toast(t("errorPrefix") + e.message); }
+});
+
 async function loadMore() {
+  loadWifi();
   const box = $("#spotify-status"); box.replaceChildren();
   try {
     const a = await api("GET", "/spotify/auth");
@@ -446,4 +500,5 @@ $("#phoniebox-file").addEventListener("change", async ev => {
 
 // ------------------------------------------------------------------ start
 applyI18n();
+loadWifi(false).then(() => { if (location.hash === "#wifi" || wifiSetup) showTab("more"); });
 loadCards().then(poll);
