@@ -33,6 +33,7 @@ CONFIG_TXT=/boot/firmware/config.txt
 NEEDS_REBOOT=0
 
 log() { printf '\033[1m[boxify]\033[0m %s\n' "$*"; }
+trap 'printf "[boxify] error: line %s: %s\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
 die() { printf '[boxify] error: %s\n' "$*" >&2; exit 1; }
 
 case "$MODE" in live|image|firstboot) ;; *) die "unknown MODE=$MODE" ;; esac
@@ -46,9 +47,9 @@ case "$BOX_NAME" in *[!A-Za-z0-9-]*|"") die "BOX_NAME may only contain letters, 
 # --------------------------------------------------------------- packages
 # Restarting go-librespot stops the music: only do it when its binary,
 # config, unit or the audio config changed.
-librespot_fingerprint() {
-  cat /usr/local/bin/go-librespot "$DATA_DIR/go-librespot/config.yml" \
-      /etc/systemd/system/go-librespot.service /etc/asound.conf 2>/dev/null | sha256sum
+librespot_fingerprint() { # missing files (fresh install) must not abort
+  { cat /usr/local/bin/go-librespot "$DATA_DIR/go-librespot/config.yml" \
+        /etc/systemd/system/go-librespot.service /etc/asound.conf 2>/dev/null || true; } | sha256sum
 }
 LIBRESPOT_BEFORE="$(librespot_fingerprint)"
 

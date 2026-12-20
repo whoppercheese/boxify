@@ -25,6 +25,7 @@ R="$WORK/root"
 LOOP=""
 
 log() { printf '\033[1m[image]\033[0m %s\n' "$*"; }
+trap 'printf "[image] error: line %s: %s\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
 [ "$(uname -m)" = aarch64 ] || { echo "needs an arm64 host" >&2; exit 1; }
 
