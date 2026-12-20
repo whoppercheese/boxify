@@ -32,7 +32,7 @@ A Raspberry Pi music box for kids: put a card on it, it plays an album or playli
  Box (Raspberry Pi)                                     Companion (optional, Docker)
 ┌──────────────────────────────────────────────┐      ┌────────────────────────────┐
 │ RFID reader ─► box-agent ─REST/WS─► go-librespot ─► ALSA ─► DAC                  │
-│                 ├ cards, settings (SQLite)   │ ◄────┤ updates (agent, librespot) │
+│                 ├ cards, settings (JSON)   │ ◄────┤ updates (agent, librespot) │
 │                 ├ web UI http://<box>.local  │ ────►│ status, config backup      │
 │                 ├ sounds (ALSA dmix)         │      │ notifications (webhook)    │
 │                 └ setup AP if no WLAN        │      │ probe (own go-librespot)   │
@@ -57,7 +57,7 @@ Details, options and the reference build: [HARDWARE.md](HARDWARE.md).
 
 ### 4.1 System
 - Raspberry Pi OS Lite (64 bit). Provisioning script in the repo (later: prebuilt SD image via CI).
-- **Read-only root filesystem** (overlayfs). Persistent data on a small separate partition `/data` (ext4, `data=journal`, `commit=1`): go-librespot state (credentials), SQLite, logs. Writes are rare and small.
+- **Read-only root filesystem** (overlayfs). Persistent data on a small separate partition `/data` (ext4, `data=journal`, `commit=1`): go-librespot state (credentials), `boxify.json` (cards, settings, resume positions; atomic writes), cache. Writes are rare and small.
 - Updates via maintenance mode (overlay off → update → overlay on), triggered from the web UI or the companion.
 - Everything not needed is disabled (Bluetooth, triggerhappy, apt timers, swap, ...).
 
@@ -150,7 +150,7 @@ One Docker Compose project, small (1 vCPU, 512 MB):
 
 - go-librespot stores credentials in its state file on `/data`. The account must be Premium.
 - First login via the box web UI (link + code). Spike: `device_auth` vs. `interactive`; behaviour after weeks/months without use; whether credentials from the companion work on the box.
-- When the login breaks: "Spotify problem" sound, web UI shows a new code, companion notifies (if present).
+- When the login breaks: "Spotify problem" sound on cards, web UI shows a new code, companion notifies (if present).
 - Only one device per account can play at a time; the probe skips when a box is playing.
 
 ## 7. Error behaviour

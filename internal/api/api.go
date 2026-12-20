@@ -1,0 +1,170 @@
+// Package api serves the local HTTP API of the box (used by the web UI, the
+// CLI and for scripting).
+package api
+
+import (
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+
+	"github.com/whoppercheese/boxify/internal/agent"
+	"github.com/whoppercheese/boxify/internal/librespot"
+	"github.com/whoppercheese/boxify/internal/store"
+)
+
+type Server struct {
+	Agent   *agent.Agent
+	Store   *store.Store
+	Spotify *librespot.Client
+	PIN     string
+	Version string
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
+	mux.HandleFunc("GET /api/v1/state", s.state)
+	mux.HandleFunc("POST /api/v1/card", s.card)
+	mux.HandleFunc("GET /api/v1/cards", s.listCards)
+	mux.HandleFunc("PUT /api/v1/cards/{id}", s.putCard)
+	mux.HandleFunc("DELETE /api/v1/cards/{id}", s.deleteCard)
+	mux.HandleFunc("GET /api/v1/settings", s.getSettings)
+	mux.HandleFunc("PUT /api/v1/settings", s.putSettings)
+	mux.HandleFunc("POST /api/v1/player/{cmd}", s.player)
+	mux.HandleFunc("GET /api/v1/spotify/auth", s.spotifyAuth)
+	return s.auth(mux)
+}
+
+func (s *Server) auth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.PIN != "" && r.URL.Path != "/healthz" {
+			if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Boxify-Pin")), []byte(s.PIN)) != 1 {
+				writeErr(w, http.StatusUnauthorized, errors.New("pin required"))
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, status int, err error) {
+	writeJSON(w, status, map[string]string{"error": err.Error()})
+}
+
+func decode(r *http.Request, v any) error {
+	r.Body = http.MaxBytesReader(nil, r.Body, 1<<20)
+	d := json.NewDecoder(r.Body)
+	d.DisallowUnknownFields()
+	return d.Decode(v)
+}
+
+func (s *Server) state(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"version": s.Version, "state": s.Agent.State()})
+}
+
+func (s *Server) card(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		CardID string `json:"card_id"`
+	}
+	if err := decode(r, &req); err != nil || req.CardID == "" {
+		writeErr(w, http.StatusBadRequest, errors.New("card_id is required"))
+		return
+	}
+	writeJSON(w, http.StatusOK, s.Agent.HandleCard(r.Context(), req.CardID))
+}
+
+func (s *Server) listCards(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"cards": s.Store.Cards(), "last_seen": s.Agent.LastSeenCard()})
+}
+
+func (s *Server) putCard(w http.ResponseWriter, r *http.Request) {
+	var c store.Card
+	if err := decode(r, &c); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	c.ID = r.PathValue("id")
+	if err := s.Store.PutCard(c); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
+}
+
+func (s *Server) deleteCard(w http.ResponseWriter, r *http.Request) {
+	if err := s.Store.DeleteCard(r.PathValue("id")); err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, os.ErrNotExist) {
+			status = http.StatusNotFound
+		}
+		writeErr(w, status, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.Store.Settings())
+}
+
+func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
+	v := s.Store.Settings()
+	if err := decode(r, &v); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := s.Store.SetSettings(v); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+// player runs pause, resume, stop, next, prev, vol_up, vol_down,
+// shuffle_toggle, random_card, or volume ({"volume": n}).
+func (s *Server) player(w http.ResponseWriter, r *http.Request) {
+	cmd := r.PathValue("cmd")
+	arg := 0
+	if cmd == "volume" {
+		var req struct {
+			Volume *int `json:"volume"`
+		}
+		if err := decode(r, &req); err != nil || req.Volume == nil {
+			writeErr(w, http.StatusBadRequest, errors.New("volume is required"))
+			return
+		}
+		cmd, arg = "vol_set", *req.Volume
+	}
+	res := s.Agent.Command(r.Context(), cmd, arg)
+	status := http.StatusOK
+	if res.Result == agent.ResultError && res.Reason == agent.ReasonInvalid {
+		status = http.StatusBadRequest
+	}
+	writeJSON(w, status, res)
+}
+
+// spotifyAuth returns the pairing link while go-librespot waits for a login.
+func (s *Server) spotifyAuth(w http.ResponseWriter, r *http.Request) {
+	if s.Spotify == nil {
+		writeErr(w, http.StatusNotFound, errors.New("not available"))
+		return
+	}
+	code, err := s.Spotify.AuthCode(r.Context())
+	if errors.Is(err, librespot.ErrNoSession) {
+		writeJSON(w, http.StatusOK, map[string]any{"waiting": false})
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"waiting": true, "url": code.URL, "code": code.Code, "expires_at": code.ExpiresAt})
+}

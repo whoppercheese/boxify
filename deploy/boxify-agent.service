@@ -1,0 +1,14 @@
+[Unit]
+Description=boxify agent (RFID cards, go-librespot control, local API)
+After=go-librespot.service
+Wants=go-librespot.service
+
+[Service]
+ExecStart=/usr/local/bin/boxify-agent -config /etc/boxify/agent.yaml
+Restart=always
+RestartSec=2
+# Needs access to the input device and the shutdown command.
+User=root
+
+[Install]
+WantedBy=multi-user.target
