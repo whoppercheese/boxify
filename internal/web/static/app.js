@@ -404,7 +404,7 @@ async function loadWifi(scan) {
   wifiSetup = w.setup_mode;
   const st = $("#wifi-status"); st.replaceChildren();
   if (w.setup_mode) st.append(el("p", { class: "hint" }, t("wifiSetup", { n: w.setup_ssid })));
-  else st.append(el("p", {}, w.status.state === "connected" ? t("wifiConnected", { n: w.status.connection }) : t("wifiDisconnected")));
+  else st.append(el("p", {}, w.status.state === "connected" ? t("wifiConnected", { n: (w.saved.find(x => x.name === w.status.connection) || {}).ssid || w.status.connection }) : t("wifiDisconnected")));
   const ul = $("#wifi-saved"); ul.replaceChildren();
   for (const n of w.saved) {
     ul.append(el("li", {}, el("div", { class: "thumb" }, "📶"),

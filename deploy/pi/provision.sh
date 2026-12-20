@@ -158,6 +158,21 @@ EOF
 install -d /etc/NetworkManager/dnsmasq-shared.d
 echo "address=/#/10.42.0.1" > /etc/NetworkManager/dnsmasq-shared.d/boxify-captive.conf
 
+# timesyncd backs off while there is no network and may wait half a minute
+# after the WLAN is up. Kick it as soon as a connection comes up, so
+# go-librespot (which waits for the clock) starts right away.
+install -d /etc/NetworkManager/dispatcher.d
+cat > /etc/NetworkManager/dispatcher.d/50-boxify-timesync <<'EOF'
+#!/bin/sh
+case "$2" in
+  up|connectivity-change)
+    if [ "$(timedatectl show -p NTPSynchronized --value)" != "yes" ]; then
+      systemctl restart systemd-timesyncd
+    fi ;;
+esac
+EOF
+chmod 755 /etc/NetworkManager/dispatcher.d/50-boxify-timesync
+
 # --------------------------------------------------------------- reader
 if [ -z "${READER_DEVICE:-}" ]; then
   first=""
@@ -222,7 +237,7 @@ EOF
 cat > /etc/systemd/system/boxify-agent.service <<EOF
 [Unit]
 Description=boxify agent (RFID cards, playback control, web UI)
-After=sound.target
+After=sound.target NetworkManager.service
 Wants=go-librespot.service
 
 [Service]
@@ -233,6 +248,13 @@ RestartSec=2
 [Install]
 WantedBy=multi-user.target
 EOF
+# Raspberry Pi OS applies the Imager settings with cloud-init on the first
+# boot. Afterwards it only costs boot time.
+if [ -d /etc/cloud ] && [ ! -e /etc/cloud/cloud-init.disabled ]; then
+  touch /etc/cloud/cloud-init.disabled
+  log "disabled cloud-init (first boot is done)"
+fi
+
 systemctl daemon-reload
 systemctl enable -q systemd-timesyncd systemd-time-wait-sync go-librespot boxify-agent avahi-daemon
 
