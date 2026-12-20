@@ -18,8 +18,11 @@ cmdline_set() { # cmdline_set key value: replace or append key=value
   printf '%s %s=%s\n' "$line" "$1" "$2" > "$CMDLINE"
 }
 
-COUNTRY="$(get country | tr '[:lower:]' '[:upper:]')"; COUNTRY="${COUNTRY:-DE}"
+COUNTRY="$(get country | tr '[:lower:]' '[:upper:]')"
+if [ -z "$COUNTRY" ] && ! grep -q 'ieee80211_regdom=' "$CMDLINE"; then COUNTRY=DE; fi # keep the Imager's country
 NAME="$(get name)"
+# no name in boxify.txt and none from Raspberry Pi Imager: boxify
+if [ -z "$NAME" ] && [ "$(hostname)" = raspberrypi ]; then NAME=boxify; fi
 AUDIO="$(get audio)"; AUDIO="${AUDIO:-hifiberry-dac}"
 SETUP_PASSWORD="$(get setup_password)"; SETUP_PASSWORD="${SETUP_PASSWORD:-boxify-setup}"
 READ_ONLY="$(get read_only)"; READ_ONLY="${READ_ONLY:-yes}"
@@ -43,7 +46,9 @@ else
 fi
 
 # 2. WLAN country (the WLAN stays blocked without one)
-if [[ "$COUNTRY" =~ ^[A-Z]{2}$ ]]; then
+if [ -z "$COUNTRY" ]; then
+  echo "WLAN country from Raspberry Pi Imager: $(grep -o 'ieee80211_regdom=[A-Z]*' "$CMDLINE")"
+elif [[ "$COUNTRY" =~ ^[A-Z]{2}$ ]]; then
   cmdline_set cfg80211.ieee80211_regdom "$COUNTRY"
   iw reg set "$COUNTRY" || true
 else

@@ -1,14 +1,17 @@
 # boxify settings, read once on the first start of the box.
+# Optional: the defaults fit a box with a HiFiBerry DAC/MiniAmp in Germany.
 # Edit this file on the SD card (it is on the small "bootfs" partition, which
 # every computer can open) before putting the card into the box.
-# Lines starting with # are ignored.
+# Lines starting with # are ignored; remove the # to set a value.
+# Country and name set in Raspberry Pi Imager are kept unless set here.
 
-# Two-letter country code for the WLAN (DE, AT, CH, GB, US, …)
-country=DE
+# Two-letter country code for the WLAN (DE, AT, CH, GB, US, …). Default: DE
+#country=DE
 
 # Name of the box: web UI at http://<name>.local/, device name in Spotify.
 # Letters, digits and - only. Use different names for several boxes.
-name=boxify
+# Default: boxify
+#name=boxify
 
 # Sound output: hifiberry-dac (HiFiBerry DAC/MiniAmp/Amp and compatible),
 # usb (USB sound card) or headphones (the Pi's 3.5 mm jack)

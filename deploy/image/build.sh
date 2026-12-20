@@ -111,6 +111,8 @@ echo "$VERSION" > "$R/etc/boxify/image-version"
 grep -q overlayroot <(in_root lsinitramfs /boot/firmware/initramfs8 2>/dev/null || true) \
   || { echo "overlayroot missing in initramfs8" >&2; exit 1; }
 log "cmdline: $(cat "$R/boot/firmware/cmdline.txt")"
+log "boot partition: $(cd "$R/boot/firmware" && ls -- *.txt user-data meta-data network-config 2>/dev/null | tr '\n' ' ')"
+log "cloud-init defaults: $(grep -hE '^(hostname|users|- name)' "$R/boot/firmware/user-data" 2>/dev/null | tr '\n' ' ')"
 
 # ------------------------------------------------------------------ finish
 in_root apt-get clean
