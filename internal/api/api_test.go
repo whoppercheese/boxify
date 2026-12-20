@@ -248,7 +248,7 @@ func TestWifiUnavailableAndCaptive(t *testing.T) {
 	}}
 	st := &network.Setup{M: nm, SSID: "boxify-setup", Password: "boxify-setup", Grace: 0, Interval: time.Millisecond}
 	ctx, cancel := context.WithCancel(context.Background())
-	go st.Run(ctx)
+	go st.Start(ctx, time.Second)
 	for i := 0; i < 200 && !st.Active(); i++ {
 		time.Sleep(5 * time.Millisecond)
 	}

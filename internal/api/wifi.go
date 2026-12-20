@@ -12,7 +12,7 @@ import (
 )
 
 func (s *Server) wifiAvailable(w http.ResponseWriter) bool {
-	if s.Setup == nil {
+	if s.Setup == nil || !s.Setup.Ready() {
 		writeErr(w, http.StatusNotFound, errors.New("WLAN management is not available on this box"))
 		return false
 	}
@@ -20,7 +20,7 @@ func (s *Server) wifiAvailable(w http.ResponseWriter) bool {
 }
 
 func (s *Server) wifiStatus(w http.ResponseWriter, r *http.Request) {
-	if s.Setup == nil {
+	if s.Setup == nil || !s.Setup.Ready() {
 		writeJSON(w, http.StatusOK, map[string]any{"available": false})
 		return
 	}

@@ -23,6 +23,36 @@ type Setup struct {
 	mu     sync.Mutex
 	active bool
 	busy   bool
+	ready  bool
+}
+
+// Ready reports whether NetworkManager was found and setup is running.
+func (s *Setup) Ready() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ready
+}
+
+// Start waits until NetworkManager answers (it may start after the agent),
+// then runs the setup watcher. Gives up after wait.
+func (s *Setup) Start(ctx context.Context, wait time.Duration) {
+	deadline := time.Now().Add(wait)
+	for !s.M.Available(ctx) {
+		if time.Now().After(deadline) {
+			s.log().Info("NetworkManager not available, WLAN management off")
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(2 * time.Second):
+		}
+	}
+	s.mu.Lock()
+	s.ready = true
+	s.mu.Unlock()
+	s.log().Info("WLAN management on", "interface", s.M.Interface)
+	s.Run(ctx)
 }
 
 // Active reports whether the setup hotspot is open.

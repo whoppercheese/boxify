@@ -98,17 +98,12 @@ func run(args []string) error {
 
 	var setup *network.Setup
 	if cfg.Network.Enabled {
-		nm := network.New(cfg.Network.Interface)
-		if nm.Available(ctx) {
-			setup = &network.Setup{
-				M: nm, SSID: cfg.Network.SetupSSID, Password: cfg.Network.SetupPassword,
-				Grace:   time.Duration(cfg.Network.GraceSeconds) * time.Second,
-				OnStart: func() { snd.Play(sound.Setup) }, Log: log,
-			}
-			go setup.Run(ctx)
-		} else {
-			log.Info("NetworkManager not available, WLAN management off")
+		setup = &network.Setup{
+			M: network.New(cfg.Network.Interface), SSID: cfg.Network.SetupSSID, Password: cfg.Network.SetupPassword,
+			Grace:   time.Duration(cfg.Network.GraceSeconds) * time.Second,
+			OnStart: func() { snd.Play(sound.Setup) }, Log: log,
 		}
+		go setup.Start(ctx, 2*time.Minute)
 	}
 
 	srv := &http.Server{

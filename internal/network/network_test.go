@@ -106,9 +106,9 @@ func TestSetupOpensHotspotAndRetry(t *testing.T) {
 		Interval: 10 * time.Millisecond, OnStart: func() { started.Add(1) }}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go s.Run(ctx)
+	go s.Start(ctx, time.Second)
 	deadline := time.Now().Add(2 * time.Second)
-	for !s.Active() && time.Now().Before(deadline) {
+	for (!s.Active() || started.Load() == 0) && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	if !s.Active() || started.Load() != 1 {
