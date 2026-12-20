@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""Real-time audio sink for the dev client: reads s16le 44.1 kHz stereo from a FIFO at playback speed and discards it."""
+import os, sys, time
+FIFO = sys.argv[1] if len(sys.argv) > 1 else "/run/go-librespot/audio.pcm"
+RATE = 44100 * 2 * 2          # bytes per second
+CHUNK = RATE // 50            # 20 ms
+while True:
+    with open(FIFO, "rb", buffering=0) as f:
+        start = time.monotonic(); total = 0
+        while True:
+            data = f.read(CHUNK)
+            if not data:
+                break         # writer closed, reopen
+            total += len(data)
+            ahead = total / RATE - (time.monotonic() - start)
+            if ahead > 0.2:
+                time.sleep(ahead - 0.2)
+            elif ahead < -0.5:   # writer paused/stalled: restart the clock
+                start = time.monotonic(); total = 0

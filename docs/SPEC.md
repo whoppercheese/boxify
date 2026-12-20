@@ -123,7 +123,7 @@ One Go binary (static, arm64), systemd service.
 
 **g) Web UI** at `http://<box>.local` (LAN only, optional PIN):
 - Status: Spotify logged in, current track with cover, volume, WLAN, undervoltage, versions.
-- Cards: list, teach ("use last seen card"), edit, delete; paste a Spotify link or URI; title and cover fetched via go-librespot.
+- Cards: list, teach ("use last seen card"), edit, delete; search Spotify (go-librespot `/search/*`) or paste a link/URI; title, cover and track list via go-librespot.
 - Command cards; prevents double assignment.
 - Settings: volumes, lock time, idle time, sounds on/off.
 - WLANs: add/remove known networks.
@@ -179,7 +179,7 @@ Importer (CLI and web UI upload of a tarball/SSH):
 ## 10. Development and testing
 
 - **Mock go-librespot** (small HTTP/WS fake) for unit and integration tests; CI never needs Spotify credentials.
-- **Dev client in an LXC/VM (amd64):** real go-librespot (amd64 build), box-agent with the `fake` reader, ALSA `null` output (optionally a stream to listen in the browser). Covers card logic, commands, volume, resume, idle, web UI, import, login, companion.
+- **Dev client in an LXC/VM (amd64):** real go-librespot (amd64 build), box-agent with the `fake` reader, audio via `pipe` into a real-time sink (`tools/pacedsink`; **not** ALSA `null`, see [SPIKE.md](SPIKE.md)), optionally a stream to listen in the browser. Covers card logic, commands, volume, resume, idle, web UI, import, login, companion.
 - **Companion in its own LXC/container.**
 - **Real hardware** (second SD card or spare Pi): boot time, read-only, WLAN switching and setup mode, hotspot, real reader, DAC, power.
 - CI (GitHub Actions): lint, tests, arm64/amd64 builds, releases; later SD image.
