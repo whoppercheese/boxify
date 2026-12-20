@@ -93,7 +93,7 @@ func (s *Setup) start(ctx context.Context, announce bool) bool {
 	s.active = true
 	s.openedAt = time.Now()
 	s.mu.Unlock()
-	s.log().Info("no WLAN – setup hotspot open", "ssid", s.SSID, "address", HotspotAddr)
+	s.log().Info("setup hotspot open", "ssid", s.SSID, "address", HotspotAddr)
 	if announce && s.OnStart != nil {
 		s.OnStart()
 	}

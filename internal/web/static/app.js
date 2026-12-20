@@ -418,7 +418,13 @@ $("#settings-form").addEventListener("submit", async ev => {
 });
 
 // ------------------------------------------------------------------ more
+// Refreshes every 5 s while the tab is open: after the box changed WLAN,
+// "opening setup WLAN" / "connecting" notes go away once it is back.
+let wifiTimer = null, wifiNoteUntil = 0;
 async function loadWifi(scan) {
+  clearTimeout(wifiTimer);
+  // other tabs too (slower): the setup-mode banner must go away when the box is back
+  wifiTimer = setTimeout(() => loadWifi(false), $("#tab-more").classList.contains("active") ? 5000 : 15000);
   let w;
   try { w = await api("GET", "/wifi"); } catch (e) { return; }
   $("#wifi-card").hidden = !w.available;
@@ -426,14 +432,16 @@ async function loadWifi(scan) {
   wifiSetup = w.setup_mode; wifiSavedList = w.saved; wifiSetupSSID = w.setup_ssid;
   $("#wifi-open-setup").closest("details").hidden = w.setup_mode;
   $("#wifi-open-setup").closest("details").querySelector("p").textContent = t("wifiSetupOpenHint", { n: w.setup_ssid });
-  const st = $("#wifi-status"); st.replaceChildren();
+  const st = $("#wifi-status");
+  if (Date.now() < wifiNoteUntil) return; // keep the "switching WLAN" note until the box really switched
+  st.replaceChildren();
   if (w.setup_mode) st.append(el("p", { class: "hint" }, t("wifiSetupWhy", { n: w.setup_ssid })));
   else st.append(el("p", {}, w.status.state === "connected" ? t("wifiConnected", { n: (w.saved.find(x => x.name === w.status.connection) || {}).ssid || w.status.connection }) : t("wifiDisconnected")));
   const ul = $("#wifi-saved"); ul.replaceChildren();
   for (const n of w.saved) {
     ul.append(el("li", {}, el("div", { class: "thumb" }, "📶"),
       el("div", { class: "meta" }, el("div", {}, n.ssid || n.name), el("div", { class: "muted small", "data-ssid": n.ssid },
-        n.active ? t("wifiInUse") : (w.setup_mode ? t("wifiSavedAway") : ""))),
+        n.active ? t("wifiInUse") : (w.setup_mode ? (wifiSeen.has(n.ssid) ? t("wifiSavedInRange") : t("wifiSavedAway")) : ""))),
       el("div", { class: "actions" }, el("button", { class: "danger", "aria-label": t("del"), onclick: async () => {
         if (!confirm(t("wifiDeleteConfirm", { n: n.ssid || n.name }))) return;
         try { await api("DELETE", "/wifi/" + encodeURIComponent(n.name)); loadWifi(); } catch (e) { toast(t("errorPrefix") + e.message); }
@@ -441,7 +449,7 @@ async function loadWifi(scan) {
   }
   if (scan !== false) scanWifi();
 }
-let wifiSetup = false, wifiSavedList = [], wifiSetupSSID = "boxify-setup";
+let wifiSetup = false, wifiSavedList = [], wifiSetupSSID = "boxify-setup", wifiSeen = new Set();
 function updateKnownHint() {
   const known = wifiSavedList.some(n => n.ssid === $("#wifi-ssid").value.trim());
   $("#wifi-known-hint").hidden = !known;
@@ -453,16 +461,17 @@ $("#wifi-open-setup").addEventListener("click", async () => {
   try {
     const r = await api("POST", "/wifi/setup");
     $("#wifi-status").replaceChildren(el("p", { class: "hint" }, t("wifiSetupOpening", { n: r.ssid })));
+    wifiNoteUntil = Date.now() + 30000;
   } catch (e) { toast(t("errorPrefix") + e.message); }
 });
 async function scanWifi() {
   const sel = $("#wifi-ssid-select");
   try {
     const r = await api("GET", "/wifi/scan");
+    wifiSeen = new Set(r.networks.map(n => n.ssid));
     if (wifiSetup) { // saved networks that are visible: likely a changed password
-      const seen = new Set(r.networks.map(n => n.ssid));
       document.querySelectorAll("#wifi-saved [data-ssid]").forEach(d => {
-        if (seen.has(d.dataset.ssid) && !d.textContent.startsWith(t("wifiInUse"))) d.textContent = t("wifiSavedInRange");
+        if (wifiSeen.has(d.dataset.ssid) && d.textContent !== t("wifiInUse")) d.textContent = t("wifiSavedInRange");
       });
     }
     sel.replaceChildren(el("option", { value: "" }, t("wifiChoose")),
@@ -477,7 +486,7 @@ $("#wifi-form").addEventListener("submit", async ev => {
   try {
     const r = await api("POST", "/wifi", { ssid: f.ssid.value.trim(), password: f.password.value });
     f.reset(); updateKnownHint();
-    if (r.connecting) { $("#wifi-status").replaceChildren(el("p", { class: "hint" }, t("wifiConnecting"))); }
+    if (r.connecting) { $("#wifi-status").replaceChildren(el("p", { class: "hint" }, t("wifiConnecting"))); wifiNoteUntil = Date.now() + 30000; }
     else { toast(t("wifiSaved")); loadWifi(false); }
   } catch (e) { toast(t("errorPrefix") + e.message); }
 });
