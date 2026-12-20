@@ -98,6 +98,7 @@ func (s *Server) wifiDelete(w http.ResponseWriter, r *http.Request) {
 func (s *Server) captive(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.Setup != nil && s.Setup.Active() {
+			s.Setup.Touch()
 			host, _, err := net.SplitHostPort(r.Host)
 			if err != nil {
 				host = r.Host
