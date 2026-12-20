@@ -58,9 +58,13 @@ The box the project is developed on (converted from a Phoniebox):
 | Part | Used |
 |---|---|
 | Raspberry Pi | Raspberry Pi 3 Model B (1 GB) |
-| Audio | HiFiBerry DAC (PCM5102A, no hardware mixer) |
-| Speaker | *to be documented* |
-| RFID reader | "SYC ID&IC USB Reader" (Sycreader, USB ID `ffff:0035`), keyboard mode, outputs a 10-digit number + Enter |
-| Cards | *to be documented* |
-| Power | power bank – **too weak** (undervoltage measured); to be replaced with one delivering ≥ 2.5 A continuous |
+| Audio | HiFiBerry MiniAmp (PCM5102A DAC + 2 × 3 W amplifier, overlay `hifiberry-dac`, no hardware mixer) |
+| Speaker | the two drivers of a small 10 W stereo PC speaker set (Speedlink TWOXO), taken out of their housings and wired directly to the MiniAmp |
+| RFID reader | neuftec USB RFID reader for EM4100 (125 kHz); reports as "SYC ID&IC USB Reader" (USB ID `ffff:0035`), keyboard mode, outputs a 10-digit number + Enter |
+| Cards | EM4100 125 kHz cards (ISO card size, 50-pack) |
+| Power | power bank inside the case; a USB extension cable (male/female) runs from its charging input to a socket drilled through the case, so it can be charged from outside without opening the box. Current power bank is **too weak** (undervoltage measured) and will be replaced. |
 | Case | *to be documented* |
+
+**Power bank tips from the reference build:**
+- Charging while playing only works if the power bank supports **pass-through charging**; many switch their output off briefly when the charger is plugged in or out, which reboots the Pi.
+- Every extra cable and connector costs voltage. Keep the cable from the power bank to the Pi short and thick; check `vcgencmd get_throttled` (boxify shows undervoltage in the web UI).
