@@ -343,6 +343,9 @@ function pick(item) {
   const f = $("#editor-form");
   f.uri.value = item.uri; f.cover.value = safeImg(item.image_url) || "";
   if (item.name) f.title.value = item.name;
+  // podcasts: continue where it stopped by default. Albums stay off – audio
+  // plays (Hörspiele) and music are both albums on Spotify.
+  if (!editingExisting) f.resume.checked = /^spotify:(show|episode):/.test(item.uri);
   showPicked(item);
   $("#search-results").replaceChildren();
 }
