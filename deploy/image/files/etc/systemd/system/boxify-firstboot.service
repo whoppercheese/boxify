@@ -1,0 +1,12 @@
+[Unit]
+Description=boxify first start (data partition, boxify.txt, read-only system)
+ConditionPathExists=/etc/boxify/firstboot
+After=local-fs.target systemd-tmpfiles-setup.service cloud-config.service regenerate_ssh_host_keys.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/boxify/firstboot.sh
+TimeoutStartSec=20min
+
+[Install]
+WantedBy=multi-user.target

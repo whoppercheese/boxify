@@ -1,0 +1,23 @@
+# boxify settings, read once on the first start of the box.
+# Edit this file on the SD card (it is on the small "bootfs" partition, which
+# every computer can open) before putting the card into the box.
+# Lines starting with # are ignored.
+
+# Two-letter country code for the WLAN (DE, AT, CH, GB, US, …)
+country=DE
+
+# Name of the box: web UI at http://<name>.local/, device name in Spotify.
+# Letters, digits and - only. Use different names for several boxes.
+name=boxify
+
+# Sound output: hifiberry-dac (HiFiBerry DAC/MiniAmp/Amp and compatible),
+# usb (USB sound card) or headphones (the Pi's 3.5 mm jack)
+audio=hifiberry-dac
+
+# Password of the setup WLAN "boxify-setup" (8 to 63 characters)
+setup_password=boxify-setup
+
+# yes: the system is read-only, so pulling the plug can't damage it (cards,
+# settings and the Spotify login are kept on the data partition).
+# no: only for development.
+read_only=yes

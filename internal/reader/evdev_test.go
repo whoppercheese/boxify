@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"io"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -51,5 +53,22 @@ func TestValidID(t *testing.T) {
 		if ValidID(id) != want {
 			t.Errorf("ValidID(%q) != %v", id, want)
 		}
+	}
+}
+
+func TestFindDevice(t *testing.T) {
+	dir := t.TempDir()
+	if FindDevice(dir) != "" {
+		t.Fatal("found a device in an empty dir")
+	}
+	for _, n := range []string{"usb-Logitech_Keyboard-event-kbd", "usb-Sycreader_RFID_Technology_SYC_ID_IC_USB_Reader-event-kbd", "usb-Mouse-event-mouse"} {
+		os.WriteFile(filepath.Join(dir, n), nil, 0o644)
+	}
+	if got := filepath.Base(FindDevice(dir)); got != "usb-Sycreader_RFID_Technology_SYC_ID_IC_USB_Reader-event-kbd" {
+		t.Fatalf("got %s", got)
+	}
+	os.Remove(filepath.Join(dir, "usb-Sycreader_RFID_Technology_SYC_ID_IC_USB_Reader-event-kbd"))
+	if got := filepath.Base(FindDevice(dir)); got != "usb-Logitech_Keyboard-event-kbd" {
+		t.Fatalf("fallback: got %s", got)
 	}
 }

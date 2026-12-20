@@ -3,9 +3,13 @@ package reader
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
+	"sort"
+	"strings"
 	"time"
 )
 
@@ -13,8 +17,42 @@ import (
 // number followed by Enter. The device is grabbed exclusively so the digits
 // don't end up on a console.
 type Evdev struct {
+	// Device path, or "auto"/"" to find the reader among the USB keyboards
+	// (and keep looking, so it can be plugged in later).
 	Device string
 	Log    *slog.Logger
+	// Dir searched in auto mode (tests); default /dev/input/by-id.
+	Dir string
+}
+
+// FindDevice returns the most likely RFID reader among the keyboard-like
+// input devices in dir: one whose name hints at a reader, else the first.
+func FindDevice(dir string) string {
+	matches, _ := filepath.Glob(filepath.Join(dir, "*-event-kbd"))
+	sort.Strings(matches)
+	for _, m := range matches {
+		n := strings.ToLower(filepath.Base(m))
+		for _, hint := range []string{"rfid", "reader", "syc", "card", "nfc"} {
+			if strings.Contains(n, hint) {
+				return m
+			}
+		}
+	}
+	if len(matches) > 0 {
+		return matches[0]
+	}
+	return ""
+}
+
+func (e Evdev) device() string {
+	if e.Device != "" && e.Device != "auto" {
+		return e.Device
+	}
+	dir := e.Dir
+	if dir == "" {
+		dir = "/dev/input/by-id"
+	}
+	return FindDevice(dir)
 }
 
 const (
@@ -39,7 +77,12 @@ func (e Evdev) Run(ctx context.Context, cards chan<- string) error {
 	}
 	warned := false
 	for ctx.Err() == nil {
-		f, err := os.Open(e.Device)
+		dev := e.device()
+		var f *os.File
+		err := errors.New("no USB keyboard-like device found")
+		if dev != "" {
+			f, err = os.Open(dev)
+		}
 		if err != nil {
 			if !warned {
 				log.Warn("rfid reader not available, retrying", "device", e.Device, "err", err)
@@ -56,7 +99,7 @@ func (e Evdev) Run(ctx context.Context, cards chan<- string) error {
 		if err := grab(f); err != nil {
 			log.Warn("could not grab rfid reader exclusively", "err", err)
 		}
-		log.Info("rfid reader opened", "device", e.Device)
+		log.Info("rfid reader opened", "device", dev)
 		go func() { <-ctx.Done(); f.Close() }()
 		err = parseEvents(f, func(id string) {
 			select {
