@@ -89,13 +89,31 @@ log "read-only system, first start"
 in_root apt-get install -y -qq --no-install-recommends overlayroot cloud-guest-utils >/dev/null
 # all kernels (Pi 3/4: initramfs8, Pi 5: initramfs_2712), not only the newest
 in_root update-initramfs -u -k all >/dev/null
-cp -a "$REPO/deploy/image/files/." "$R/"
+# not cp -a: that would hand /etc, /usr … to the CI runner's user
+cp -r --preserve=mode,timestamps "$REPO/deploy/image/files/." "$R/"
+chown -R root:root "$R/etc" "$R/usr/lib/boxify" "$R/usr/local/sbin"
 install -d "$R/usr/lib/boxify"
 install -m 755 "$REPO/deploy/pi/provision.sh" "$R/usr/lib/boxify/provision.sh"
 ln -sf /usr/local/bin/boxify-agent "$R/usr/lib/boxify/boxify-agent"
 ln -sfn /usr/share/boxify/sounds "$R/usr/lib/boxify/sounds"
 touch "$R/etc/boxify/firstboot"
-in_root systemctl enable -q boxify-firstboot.service boxify-bootlog.timer boxify-wifi-unblock.service
+in_root systemctl enable -q boxify-firstboot.service boxify-bootlog.timer
+
+# Raspberry Pi OS ships with NetworkManager's WLAN radio off until a country
+# is set in Raspberry Pi Imager; boxify sets the country itself.
+nmstate="$R/var/lib/NetworkManager/NetworkManager.state"
+mkdir -p "$(dirname "$nmstate")"
+if [ -f "$nmstate" ] && grep -q '^WirelessEnabled=' "$nmstate"; then
+  sed -i 's/^WirelessEnabled=.*/WirelessEnabled=true/' "$nmstate"
+elif [ -f "$nmstate" ]; then
+  sed -i '/^\[main\]/a WirelessEnabled=true' "$nmstate"
+else
+  printf '[main]\nNetworkingEnabled=true\nWirelessEnabled=true\n' > "$nmstate"
+fi
+log "NetworkManager state: $(tr '\n' ' ' < "$nmstate")"
+if find "$R/etc" "$R/usr" -xdev -maxdepth 2 ! -user root -print -quit | grep -q .; then
+  log "files not owned by root:"; find "$R/etc" "$R/usr" -xdev -maxdepth 2 ! -user root | head; exit 1
+fi
 in_root systemctl disable -q rpi-resize.service 2>/dev/null || true
 
 # the data partition takes the space after the system: no root resize

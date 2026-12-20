@@ -10,8 +10,8 @@ case "$state" in connected:*) [ "$state" != connected:boxify-setup ] && [ "$debu
 {
   echo "boxify diagnosis $(date -Is), image $(cat /etc/boxify/image-version 2>/dev/null), up $(cut -d' ' -f1 /proc/uptime)s"
   echo "cmdline: $(cat /proc/cmdline)"
-  echo; echo "== mounts"; findmnt -no TARGET,SOURCE,FSTYPE,OPTIONS / /data /boot/firmware
-  echo; echo "== network"; nmcli device status; nmcli -t -f NAME,TYPE,AUTOCONNECT,ACTIVE connection show; rfkill list; iw reg get | head -3
+  echo; echo "== mounts"; for m in / /data /boot/firmware; do findmnt -no TARGET,SOURCE,FSTYPE,OPTIONS "$m"; done; df -h / /data
+  echo; echo "== network"; nmcli device status; nmcli -t -f NAME,TYPE,AUTOCONNECT,ACTIVE connection show; nmcli radio; rfkill list; iw reg get | head -3
   echo; echo "== failed units"; systemctl --failed --no-legend
   echo; echo "== boxify-agent, NetworkManager"
   journalctl -b --no-pager -o short-monotonic -u boxify-agent -u NetworkManager -u go-librespot -u boxify-firstboot | tail -250

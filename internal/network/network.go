@@ -210,6 +210,22 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 	return Status{State: "unavailable"}, nil
 }
 
+// EnableRadio switches the WLAN radio on if NetworkManager has it off.
+// Raspberry Pi OS ships with the radio off until a WLAN country is set in
+// Raspberry Pi Imager; without it neither saved networks nor the setup
+// hotspot can come up. Reports whether it had to switch it on.
+func (m *Manager) EnableRadio(ctx context.Context) (bool, error) {
+	out, err := m.Run(ctx, "nmcli", "radio", "wifi")
+	if err != nil {
+		return false, err
+	}
+	if strings.TrimSpace(out) == "enabled" {
+		return false, nil
+	}
+	_, err = m.Run(ctx, "nmcli", "radio", "wifi", "on")
+	return err == nil, err
+}
+
 // StartHotspot opens the setup WLAN.
 //
 // The profile is spelled out instead of using `nmcli device wifi hotspot`:

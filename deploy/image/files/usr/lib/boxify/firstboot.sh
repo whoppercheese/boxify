@@ -56,6 +56,8 @@ else
 fi
 rfkill unblock wifi || true
 
+nmcli radio wifi on 2>/dev/null || true # off in Raspberry Pi OS until a country is set
+
 # 3. name
 if [ -n "$NAME" ]; then
   if [[ "$NAME" =~ ^[A-Za-z0-9-]{1,63}$ ]]; then
