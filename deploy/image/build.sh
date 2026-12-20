@@ -95,7 +95,7 @@ install -m 755 "$REPO/deploy/pi/provision.sh" "$R/usr/lib/boxify/provision.sh"
 ln -sf /usr/local/bin/boxify-agent "$R/usr/lib/boxify/boxify-agent"
 ln -sfn /usr/share/boxify/sounds "$R/usr/lib/boxify/sounds"
 touch "$R/etc/boxify/firstboot"
-in_root systemctl enable -q boxify-firstboot.service
+in_root systemctl enable -q boxify-firstboot.service boxify-bootlog.timer
 in_root systemctl disable -q rpi-resize.service 2>/dev/null || true
 
 # the data partition takes the space after the system: no root resize

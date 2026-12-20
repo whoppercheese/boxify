@@ -24,3 +24,7 @@ setup_password=boxify-setup
 # settings and the Spotify login are kept on the data partition).
 # no: only for development.
 read_only=yes
+
+# yes: write a diagnosis to boxify-log.txt on this partition ~2.5 minutes
+# after every start (it is written anyway while the box is not online).
+#debug=no

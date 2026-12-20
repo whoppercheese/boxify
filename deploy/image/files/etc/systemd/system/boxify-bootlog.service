@@ -1,0 +1,7 @@
+[Unit]
+Description=boxify diagnosis on the boot partition (when offline)
+RequiresMountsFor=/boot/firmware
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/boxify/bootlog.sh

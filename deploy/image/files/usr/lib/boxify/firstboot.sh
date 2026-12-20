@@ -79,6 +79,7 @@ fi
 echo "cmdline: $(cat "$CMDLINE")"
 
 rm -f /etc/boxify/firstboot
+cp /data/boxify-firstboot.log /boot/firmware/boxify-firstboot.log 2>/dev/null || true # readable on any computer
 sync
 echo "=== first boot done, rebooting"
 systemctl reboot
