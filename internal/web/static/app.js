@@ -32,16 +32,17 @@ const I18N = {
     wifi: "WLAN", wifiNetwork: "Network", wifiSsidManual: "or type the network name", wifiPassword: "Password (empty for open networks)",
     wifiAdd: "Add network", wifiConnected: "Connected to {n}", wifiDisconnected: "Not connected", wifiSetup: "Setup mode: the box has opened its own WLAN “{n}”.",
     wifiSaved: "Saved", wifiConnecting: "Saved. The box now connects to the new WLAN – this page will lose the connection. If it fails, the setup WLAN comes back in about a minute.",
+    wifiNext: "Next: connect your phone to {n} again and open http://boxify.local/ (if that doesn't open: look for the device “boxify” in your router's device list).",
     wifiDeleteConfirm: "Forget WLAN {n}?", setupBanner: "Setup mode – add a WLAN", wifiChoose: "— choose —",
     wifiSetupWhy: "The box can't find any of its saved WLANs, so it opened its own WLAN “{n}”. Add the WLAN available here.",
     wifiSavedInRange: "in range – password changed?", wifiSavedAway: "not in range", wifiInUse: "in use",
-    wifiKnownHint: "This WLAN is already saved. Saving replaces its password.", wifiUpdate: "Update password",
+    wifiOpen: "open", wifiKnownHint: "This WLAN is already saved. Saving replaces its password.", wifiUpdate: "Update password",
     wifiSetupOpenTitle: "Set up the box somewhere else", wifiSetupOpen: "Open setup WLAN now",
     wifiSetupOpenHint: "The box leaves this WLAN and opens “{n}” (password: the one in the box's settings, default boxify-setup). If nobody uses the setup page for 3 minutes, it returns to its saved WLANs.",
     wifiSetupOpenConfirm: "The box leaves the current WLAN now and this page loses the connection. Continue?",
     wifiSetupOpening: "Setup WLAN “{n}” opens in a few seconds. Join it and open http://10.42.0.1/",
     spotifyPairing: "Waiting for Spotify… This can take up to 30 seconds after you confirmed – no need to try again.",
-    spotifyDone: "Spotify connected ✓", spotifyOpenAgain: "open the link again",
+    spotifyDone: "Spotify connected", spotifyOpenAgain: "open the link again",
   },
   de: {
     connecting: "verbinde…", online: "bereit", offline: "Box nicht erreichbar", noSpotify: "Spotify nicht verbunden",
@@ -73,16 +74,17 @@ const I18N = {
     wifi: "WLAN", wifiNetwork: "Netzwerk", wifiSsidManual: "oder Netzwerkname eintippen", wifiPassword: "Passwort (leer bei offenen Netzen)",
     wifiAdd: "WLAN hinzufügen", wifiConnected: "Verbunden mit {n}", wifiDisconnected: "Nicht verbunden", wifiSetup: "Einrichtungsmodus: Die Box hat ein eigenes WLAN „{n}“ geöffnet.",
     wifiSaved: "Gespeichert", wifiConnecting: "Gespeichert. Die Box verbindet sich jetzt mit dem neuen WLAN – diese Seite verliert die Verbindung. Klappt es nicht, ist das Einrichtungs-WLAN nach etwa einer Minute wieder da.",
+    wifiNext: "Danach: Handy wieder mit {n} verbinden und http://boxify.local/ öffnen (klappt das nicht: Gerät „boxify“ in der Geräteliste deines Routers suchen).",
     wifiDeleteConfirm: "WLAN {n} vergessen?", setupBanner: "Einrichtungsmodus – WLAN hinzufügen", wifiChoose: "— auswählen —",
     wifiSetupWhy: "Die Box findet keins ihrer gespeicherten WLANs und hat deshalb ein eigenes WLAN „{n}“ geöffnet. Trag hier das WLAN ein, das es hier gibt.",
     wifiSavedInRange: "in Reichweite – Passwort geändert?", wifiSavedAway: "nicht in Reichweite", wifiInUse: "verbunden",
-    wifiKnownHint: "Dieses WLAN ist schon gespeichert. Speichern ersetzt das Passwort.", wifiUpdate: "Passwort aktualisieren",
+    wifiOpen: "offen", wifiKnownHint: "Dieses WLAN ist schon gespeichert. Speichern ersetzt das Passwort.", wifiUpdate: "Passwort aktualisieren",
     wifiSetupOpenTitle: "Box woanders einrichten", wifiSetupOpen: "Einrichtungs-WLAN jetzt öffnen",
     wifiSetupOpenHint: "Die Box verlässt dieses WLAN und öffnet „{n}“ (Passwort wie in den Box-Einstellungen, Standard boxify-setup). Benutzt 3 Minuten lang niemand die Einrichtungsseite, kehrt sie zu ihren gespeicherten WLANs zurück.",
     wifiSetupOpenConfirm: "Die Box verlässt jetzt das aktuelle WLAN, diese Seite verliert die Verbindung. Weiter?",
     wifiSetupOpening: "Das Einrichtungs-WLAN „{n}“ geht in ein paar Sekunden auf. Verbinden und http://10.42.0.1/ öffnen.",
     spotifyPairing: "Warte auf Spotify… Nach dem Bestätigen kann das bis zu 30 Sekunden dauern – nicht nochmal versuchen.",
-    spotifyDone: "Spotify verbunden ✓", spotifyOpenAgain: "Link nochmal öffnen",
+    spotifyDone: "Spotify verbunden", spotifyOpenAgain: "Link nochmal öffnen",
   },
 };
 const LANG = (navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en";
@@ -108,6 +110,14 @@ function el(tag, attrs = {}, ...children) {
   }
   for (const c of children.flat()) if (c !== null && c !== undefined) e.append(c.nodeType ? c : String(c));
   return e;
+}
+// icon("play") -> <svg><use href="#i-play"></svg> (sprite in index.html)
+function icon(name, cls) {
+  const ns = "http://www.w3.org/2000/svg";
+  const s = document.createElementNS(ns, "svg");
+  s.setAttribute("class", "i" + (cls ? " " + cls : "")); s.setAttribute("aria-hidden", "true");
+  const u = document.createElementNS(ns, "use"); u.setAttribute("href", "#i-" + name);
+  s.append(u); return s;
 }
 function safeImg(url) { return /^https:\/\/([a-z0-9-]+\.)*(scdn\.co|spotifycdn\.com)\//.test(url || "") ? url : null; }
 let toastTimer;
@@ -185,9 +195,10 @@ function renderState() {
   $("#np-title").textContent = active ? tr.name : t("nothingPlaying");
   $("#np-sub").textContent = active ? [(tr.artist_names || []).join(", "), tr.album_name].filter(Boolean).join(" · ") + (s.paused ? " — " + t("paused") : "") : "";
   const card = cards.find(c => c.id === s.active_card);
-  $("#np-card").textContent = active && s.active_card ? "🪪 " + (card && card.title ? card.title : s.active_card) : "";
+  $("#np-card").replaceChildren(...(active && s.active_card ? [icon("card", "sm"), " " + (card && card.title ? card.title : s.active_card)] : []));
   $("#np-progress").style.width = active && tr.duration ? Math.min(100, 100 * tr.position / tr.duration) + "%" : "0";
-  $("#btn-playpause").textContent = s.playing ? "⏸" : "▶";
+  const pp = s.playing ? "pause" : "play";
+  if ($("#btn-playpause").dataset.icon !== pp) { $("#btn-playpause").dataset.icon = pp; $("#btn-playpause").replaceChildren(icon(pp)); }
 
   const vol = $("#vol");
   vol.max = s.max_volume;
@@ -209,10 +220,10 @@ function renderBanners() {
   const s = state; if (!s) return;
   if (wifiSetup) {
     b.append(el("div", { class: "banner" }, el("span", {}, t("setupBanner")),
-      el("button", { class: "primary", onclick: () => showTab("more") }, "WLAN →")));
+      el("button", { class: "primary", onclick: () => showTab("more") }, "WLAN ", icon("arrow", "sm"))));
   } else if (!s.logged_in) {
     b.append(el("div", { class: "banner bad" }, el("span", {}, t("noSpotify")),
-      el("button", { onclick: () => showTab("more") }, "Spotify →")));
+      el("button", { onclick: () => showTab("more") }, "Spotify ", icon("arrow", "sm"))));
   }
   const seen = s.last_seen;
   if (seen && seen.id && seen.id !== dismissedSeen && !cards.some(c => c.id === seen.id) &&
@@ -221,7 +232,7 @@ function renderBanners() {
       el("span", {}, t("newCardSeen", { id: seen.id })),
       el("span", {},
         el("button", { class: "primary", onclick: () => openEditor({ id: seen.id }) }, t("assign")), " ",
-        el("button", { "aria-label": "close", onclick: () => { dismissedSeen = seen.id; sessionStorage.setItem("boxify-dismissed", seen.id); renderBanners(); } }, "✕"))));
+        el("button", { "aria-label": "close", onclick: () => { dismissedSeen = seen.id; sessionStorage.setItem("boxify-dismissed", seen.id); renderBanners(); } }, icon("close")))));
   }
 }
 
@@ -255,21 +266,21 @@ function renderCards() {
     const img = safeImg(c.cover);
     const badges = [];
     if (c.kind === "content") {
-      if (c.resume) badges.push(el("span", { class: "badge" }, "⏯ " + t("resumeShort")));
-      if (c.shuffle) badges.push(el("span", { class: "badge" }, "🔀"));
-      if (c.repeat) badges.push(el("span", { class: "badge" }, "🔁"));
+      if (c.resume) badges.push(el("span", { class: "badge" }, icon("resume", "sm"), " " + t("resumeShort")));
+      if (c.shuffle) badges.push(el("span", { class: "badge", title: t("shuffle") }, icon("shuffle", "sm")));
+      if (c.repeat) badges.push(el("span", { class: "badge", title: t("repeat") }, icon("repeat", "sm")));
       if (c.broken) badges.push(el("span", { class: "badge warn" }, t("broken")));
     } else badges.push(el("span", { class: "badge" }, t("kindCommand")));
     list.append(el("li", {},
-      img ? el("img", { src: img, alt: "", loading: "lazy" }) : el("div", { class: "thumb" }, c.kind === "command" ? "⚙" : "♪"),
+      img ? el("img", { src: img, alt: "", loading: "lazy" }) : el("div", { class: "thumb" }, icon(c.kind === "command" ? "command" : "music")),
       el("div", { class: "meta" },
         el("div", {}, c.kind === "command" ? cmdLabel(c) : (c.title || c.uri)),
         el("div", { class: "muted small mono" }, c.id),
         el("div", { class: "badges" }, badges)),
       el("div", { class: "actions" },
-        c.kind === "content" ? el("button", { title: t("play"), "aria-label": t("play"), onclick: () => testCard(c.id) }, "▶") : null,
-        el("button", { title: t("edit"), "aria-label": t("edit"), onclick: () => openEditor(c) }, "✎"),
-        el("button", { class: "danger", title: t("del"), "aria-label": t("del"), onclick: () => deleteCard(c) }, "🗑"))));
+        c.kind === "content" ? el("button", { title: t("play"), "aria-label": t("play"), onclick: () => testCard(c.id) }, icon("play")) : null,
+        el("button", { title: t("edit"), "aria-label": t("edit"), onclick: () => openEditor(c) }, icon("edit")),
+        el("button", { class: "danger", title: t("del"), "aria-label": t("del"), onclick: () => deleteCard(c) }, icon("trash")))));
   }
 }
 async function testCard(id) {
@@ -439,13 +450,13 @@ async function loadWifi(scan) {
   else st.append(el("p", {}, w.status.state === "connected" ? t("wifiConnected", { n: (w.saved.find(x => x.name === w.status.connection) || {}).ssid || w.status.connection }) : t("wifiDisconnected")));
   const ul = $("#wifi-saved"); ul.replaceChildren();
   for (const n of w.saved) {
-    ul.append(el("li", {}, el("div", { class: "thumb" }, "📶"),
+    ul.append(el("li", {}, el("div", { class: "thumb" }, icon("wifi")),
       el("div", { class: "meta" }, el("div", {}, n.ssid || n.name), el("div", { class: "muted small", "data-ssid": n.ssid },
         n.active ? t("wifiInUse") : (w.setup_mode ? (wifiSeen.has(n.ssid) ? t("wifiSavedInRange") : t("wifiSavedAway")) : ""))),
       el("div", { class: "actions" }, el("button", { class: "danger", "aria-label": t("del"), onclick: async () => {
         if (!confirm(t("wifiDeleteConfirm", { n: n.ssid || n.name }))) return;
         try { await api("DELETE", "/wifi/" + encodeURIComponent(n.name)); loadWifi(); } catch (e) { toast(t("errorPrefix") + e.message); }
-      } }, "🗑"))));
+      } }, icon("trash")))));
   }
   if (scan !== false) scanWifi();
 }
@@ -475,7 +486,7 @@ async function scanWifi() {
       });
     }
     sel.replaceChildren(el("option", { value: "" }, t("wifiChoose")),
-      r.networks.map(n => el("option", { value: n.ssid }, n.ssid + "  (" + n.signal + "%" + (n.security ? " 🔒" : "") + ")")));
+      r.networks.map(n => el("option", { value: n.ssid }, n.ssid + "  (" + n.signal + "%" + (n.security ? "" : ", " + t("wifiOpen")) + ")")));
   } catch (e) { /* scanning may fail while the hotspot is open */ }
 }
 $("#wifi-rescan").addEventListener("click", scanWifi);
@@ -483,10 +494,14 @@ $("#wifi-ssid-select").addEventListener("change", e => { if (e.target.value) { $
 $("#wifi-form").addEventListener("submit", async ev => {
   ev.preventDefault();
   const f = ev.target;
+  const ssid = f.ssid.value.trim();
   try {
     const r = await api("POST", "/wifi", { ssid: f.ssid.value.trim(), password: f.password.value });
     f.reset(); updateKnownHint();
-    if (r.connecting) { $("#wifi-status").replaceChildren(el("p", { class: "hint" }, t("wifiConnecting"))); wifiNoteUntil = Date.now() + 30000; }
+    if (r.connecting) {
+      $("#wifi-status").replaceChildren(el("p", { class: "hint" }, t("wifiConnecting")), el("p", { class: "hint" }, t("wifiNext", { n: ssid })));
+      wifiNoteUntil = Date.now() + 30000;
+    }
     else { toast(t("wifiSaved")); loadWifi(false); }
   } catch (e) { toast(t("errorPrefix") + e.message); }
 });
