@@ -123,9 +123,6 @@ log "cloud-init defaults: $(grep -hE '^(hostname|users|- name)' "$R/boot/firmwar
     "$R/usr/lib/python3/dist-packages/cloudinit/config" "$R/usr/share/initramfs-tools" "$R/etc/NetworkManager" 2>/dev/null | sed "s|^$R||"
   echo "== network-config (boot)"; grep -v '^\s*#' "$R/boot/firmware/network-config" | grep .
   echo "== user-data (boot)"; grep -v '^\s*#' "$R/boot/firmware/user-data" | grep .
-  for f in $(grep -rIl rfkill "$R/usr/lib/raspberrypi-sys-mods" "$R/usr/lib/systemd/system" "$R/etc/systemd" "$R/usr/lib/udev/rules.d" "$R/etc/profile.d" 2>/dev/null); do
-    echo "== $f" | sed "s|$R||"; grep -n -B2 -A4 rfkill "$f" | head -40
-  done
   echo "== cloudinit rpi module"; grep -rn -B3 -A8 rfkill "$R"/usr/lib/python3/dist-packages/cloudinit/config/cc_raspberry* 2>/dev/null | head -60
 } > "$OUT/image-diag.txt" 2>&1 || true
 sed 's/^/[diag] /' "$OUT/image-diag.txt"
