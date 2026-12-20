@@ -11,6 +11,9 @@
 | `internal/reader` | RFID readers (`evdev` for USB keyboard-mode readers) |
 | `internal/store` | cards, settings, resume positions in one JSON file (atomic writes) |
 | `internal/api` | local HTTP API |
+| `internal/web` | web UI (plain HTML/CSS/JS, embedded, German/English) |
+| `internal/phoniebox` | importer for Phoniebox v2 cards and settings |
+| `internal/spotifyuri` | share links → Spotify URIs |
 | `internal/sound` | status sounds via an external player (`aplay`) |
 | `deploy/` | example configs and systemd unit |
 | `sounds/` | default status sounds (`tools/gensounds.py`) |
@@ -46,8 +49,24 @@ Any Linux machine/VM/container works:
 | `GET`/`PUT` | `/api/v1/settings` | volume limits, swipe lock, idle shutdown, sounds |
 | `POST` | `/api/v1/player/{cmd}` | `pause`, `resume`, `stop`, `next`, `prev`, `vol_up`, `vol_down`, `shuffle_toggle`, `random_card`, `volume` (`{"volume": n}`) |
 | `GET` | `/api/v1/spotify/auth` | pairing link while go-librespot waits for a login |
+| `GET` | `/api/v1/spotify/search?type=albums&q=…` | search (`albums`, `playlists`, `shows`, `artists`) via go-librespot |
+| `GET` | `/api/v1/spotify/resolve?link=…` | share link or URI → URI, title (albums), cover, first tracks |
+| `GET` | `/api/v1/export` | cards + settings as JSON |
+| `POST` | `/api/v1/import` | `{"cards": […], "settings": {…}, "replace": false}` |
+| `POST` | `/api/v1/import/phoniebox` | body: `.tar`/`.tar.gz` of a Phoniebox → preview (apply with `/import`) |
 | `GET` | `/healthz` | |
 
-With `pin` set in the config, send it as `X-Boxify-Pin`.
+With `pin` set in the config, send it as `X-Boxify-Pin` (the web UI asks for it).
 
 Command cards: `stop`, `next`, `prev`, `vol_up`, `vol_down`, `vol_set` (with `arg`), `shuffle_toggle`, `random_card`.
+
+## Importing from a Phoniebox
+
+On the box itself or any machine with a copy of `RPi-Jukebox-RFID`:
+
+```sh
+boxify-agent import-phoniebox /home/pi/RPi-Jukebox-RFID            # preview
+boxify-agent import-phoniebox /home/pi/RPi-Jukebox-RFID -apply     # import into the running agent
+```
+
+Or upload an archive in the web UI (More → Import from Phoniebox). Only Spotify folders are imported; cards assigned to several commands are reported and skipped.

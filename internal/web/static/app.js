@@ -1,0 +1,449 @@
+"use strict";
+
+// ------------------------------------------------------------------ i18n
+const I18N = {
+  en: {
+    connecting: "connecting…", online: "ready", offline: "box not reachable", noSpotify: "Spotify not connected",
+    tabNow: "Now", tabCards: "Cards", tabSettings: "Settings", tabMore: "More",
+    nothingPlaying: "Nothing playing", paused: "Paused", maxVolumeNote: "Limit: {n} %",
+    filterCards: "Filter", newCard: "New card", noCards: "No cards yet. Put a card on the box and tap “New card”.",
+    maxVolume: "Maximum volume", startupVolume: "Volume at start", volumeStep: "Volume step (cards)",
+    swipeLock: "Ignore the same card again for (seconds)", idleShutdown: "Switch off after idle minutes (0 = never)",
+    soundsEnabled: "Status sounds", clickSound: "Click on every card", save: "Save", saved: "Saved", cancel: "Cancel",
+    backup: "Backup", backupHelp: "Cards and settings as a JSON file.", export: "Export", importFile: "Import file",
+    phoniebox: "Import from Phoniebox", phonieboxHelp: "Create an archive on the Phoniebox (via SSH) and upload it here:",
+    chooseArchive: "Choose archive",
+    editCard: "Card", newCardTitle: "New card", cardId: "Card number",
+    putCardHint: "Tip: put the card on the box – its number appears here.",
+    kindContent: "Music / story", kindCommand: "Command",
+    albums: "Albums", playlists: "Playlists", shows: "Podcasts", searchSpotify: "Search Spotify or paste a link",
+    title: "Title", resume: "Continue where it stopped", resumeShort: "continues", shuffle: "Shuffle", repeat: "Repeat",
+    command: "Command", volumePercent: "Volume (%)",
+    cmd_stop: "Stop (pause)", cmd_next: "Next track", cmd_prev: "Previous track", cmd_vol_up: "Louder", cmd_vol_down: "Quieter",
+    cmd_vol_set: "Set volume", cmd_shuffle_toggle: "Shuffle on/off", cmd_random_card: "Random card",
+    newCardSeen: "New card {id} detected.", assign: "Assign", play: "Play", edit: "Edit", del: "Delete",
+    confirmDelete: "Delete card {id}?", deleted: "Deleted", broken: "not playable",
+    pickContent: "Choose something to play (search or paste a link).", searching: "Searching…", noResults: "No results",
+    spotifyOk: "Connected as {user}.", spotifyWait: "Not connected. Open the link and confirm with the Spotify account of the box:",
+    spotifyCode: "Code", spotifyUnknown: "Waiting for Spotify…",
+    importDone: "Imported {n} cards", importPreview: "{n} cards found", importApply: "Import", importReplace: "Replace all existing cards",
+    importSettings: "Also take over the settings (volume, …)", warnings: "Notes",
+    version: "boxify {v}", cardsTotal: "{n} cards", errorPrefix: "Error: ", wrongPin: "Wrong PIN",
+  },
+  de: {
+    connecting: "verbinde…", online: "bereit", offline: "Box nicht erreichbar", noSpotify: "Spotify nicht verbunden",
+    tabNow: "Jetzt", tabCards: "Karten", tabSettings: "Einstellungen", tabMore: "Mehr",
+    nothingPlaying: "Es läuft nichts", paused: "Pausiert", maxVolumeNote: "Grenze: {n} %",
+    filterCards: "Filtern", newCard: "Neue Karte", noCards: "Noch keine Karten. Karte auf die Box legen und „Neue Karte“ tippen.",
+    maxVolume: "Maximale Lautstärke", startupVolume: "Lautstärke beim Start", volumeStep: "Lautstärke-Schritt (Karten)",
+    swipeLock: "Gleiche Karte ignorieren für (Sekunden)", idleShutdown: "Ausschalten nach Minuten ohne Musik (0 = nie)",
+    soundsEnabled: "Signaltöne", clickSound: "Klick bei jeder Karte", save: "Speichern", saved: "Gespeichert", cancel: "Abbrechen",
+    backup: "Sicherung", backupHelp: "Karten und Einstellungen als JSON-Datei.", export: "Exportieren", importFile: "Datei importieren",
+    phoniebox: "Aus Phoniebox übernehmen", phonieboxHelp: "Auf der Phoniebox (per SSH) ein Archiv erstellen und hier hochladen:",
+    chooseArchive: "Archiv wählen",
+    editCard: "Karte", newCardTitle: "Neue Karte", cardId: "Kartennummer",
+    putCardHint: "Tipp: Karte auf die Box legen – die Nummer erscheint hier.",
+    kindContent: "Musik / Hörspiel", kindCommand: "Befehl",
+    albums: "Alben", playlists: "Playlists", shows: "Podcasts", searchSpotify: "Spotify durchsuchen oder Link einfügen",
+    title: "Titel", resume: "Dort weitermachen, wo aufgehört wurde", resumeShort: "macht weiter", shuffle: "Zufällige Reihenfolge", repeat: "Wiederholen",
+    command: "Befehl", volumePercent: "Lautstärke (%)",
+    cmd_stop: "Stopp (Pause)", cmd_next: "Nächster Titel", cmd_prev: "Vorheriger Titel", cmd_vol_up: "Lauter", cmd_vol_down: "Leiser",
+    cmd_vol_set: "Lautstärke setzen", cmd_shuffle_toggle: "Zufall an/aus", cmd_random_card: "Zufällige Karte",
+    newCardSeen: "Neue Karte {id} erkannt.", assign: "Zuordnen", play: "Abspielen", edit: "Bearbeiten", del: "Löschen",
+    confirmDelete: "Karte {id} löschen?", deleted: "Gelöscht", broken: "nicht abspielbar",
+    pickContent: "Bitte etwas zum Abspielen wählen (suchen oder Link einfügen).", searching: "Suche…", noResults: "Nichts gefunden",
+    spotifyOk: "Verbunden als {user}.", spotifyWait: "Nicht verbunden. Link öffnen und mit dem Spotify-Konto der Box bestätigen:",
+    spotifyCode: "Code", spotifyUnknown: "Warte auf Spotify…",
+    importDone: "{n} Karten übernommen", importPreview: "{n} Karten gefunden", importApply: "Übernehmen", importReplace: "Alle vorhandenen Karten ersetzen",
+    importSettings: "Auch die Einstellungen übernehmen (Lautstärke, …)", warnings: "Hinweise",
+    version: "boxify {v}", cardsTotal: "{n} Karten", errorPrefix: "Fehler: ", wrongPin: "Falsche PIN",
+  },
+};
+const LANG = (navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en";
+function t(key, vars) {
+  let s = (I18N[LANG][key] ?? I18N.en[key] ?? key);
+  for (const [k, v] of Object.entries(vars || {})) s = s.replace("{" + k + "}", v);
+  return s;
+}
+function applyI18n(root = document) {
+  document.documentElement.lang = LANG;
+  root.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+  root.querySelectorAll("[data-i18n-ph]").forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+}
+
+// ------------------------------------------------------------------ helpers
+const $ = (s, r = document) => r.querySelector(s);
+function el(tag, attrs = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) if (c !== null && c !== undefined) e.append(c.nodeType ? c : String(c));
+  return e;
+}
+function safeImg(url) { return /^https:\/\/([a-z0-9-]+\.)*(scdn\.co|spotifycdn\.com)\//.test(url || "") ? url : null; }
+let toastTimer;
+function toast(msg) {
+  const tEl = $("#toast"); tEl.textContent = msg; tEl.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { tEl.hidden = true; }, 2600);
+}
+function fmtTime(ms) { const s = Math.floor((ms || 0) / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+
+// ------------------------------------------------------------------ API
+let pin = localStorage.getItem("boxify-pin") || "";
+async function api(method, path, body, raw) {
+  const headers = {};
+  if (pin) headers["X-Boxify-Pin"] = pin;
+  let payload;
+  if (raw) payload = body;
+  else if (body !== undefined) { headers["Content-Type"] = "application/json"; payload = JSON.stringify(body); }
+  const res = await fetch("api/v1" + path, { method, headers, body: payload });
+  if (res.status === 401) { await askPin(); return api(method, path, body, raw); }
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+function askPin() {
+  return new Promise(resolve => {
+    const d = $("#pin-dialog");
+    if (d.open) { d.addEventListener("close", resolve, { once: true }); return; }
+    d.addEventListener("close", () => {
+      pin = $("#pin-input").value.trim();
+      localStorage.setItem("boxify-pin", pin);
+      resolve();
+    }, { once: true });
+    d.showModal();
+  });
+}
+
+// ------------------------------------------------------------------ tabs
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+function showTab(name) {
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  document.querySelectorAll(".tab").forEach(s => s.classList.toggle("active", s.id === "tab-" + name));
+  if (name === "cards") loadCards();
+  if (name === "settings") loadSettings();
+  if (name === "more") loadMore();
+}
+
+// ------------------------------------------------------------------ state polling
+let state = null, settings = null, cards = [], dismissedSeen = sessionStorage.getItem("boxify-dismissed") || "";
+async function poll() {
+  try {
+    const data = await api("GET", "/state");
+    state = data.state; state.track = data.track; state.user = data.user; state.version = data.version;
+    renderState();
+  } catch (e) {
+    $("#conn").textContent = t("offline"); $("#conn").className = "pill bad";
+  }
+  setTimeout(poll, document.hidden ? 8000 : 2000);
+}
+function renderState() {
+  const s = state;
+  const conn = $("#conn");
+  conn.textContent = s.logged_in ? t("online") : t("noSpotify");
+  conn.className = "pill " + (s.logged_in ? "ok" : "bad");
+
+  const tr = s.track;
+  const cover = safeImg(tr && tr.album_cover_url);
+  $("#np-cover").hidden = !cover; if (cover && $("#np-cover").src !== cover) $("#np-cover").src = cover;
+  $("#np-cover-ph").hidden = !!cover;
+  const active = !s.stopped && tr;
+  $("#np-title").textContent = active ? tr.name : t("nothingPlaying");
+  $("#np-sub").textContent = active ? [(tr.artist_names || []).join(", "), tr.album_name].filter(Boolean).join(" · ") + (s.paused ? " — " + t("paused") : "") : "";
+  const card = cards.find(c => c.id === s.active_card);
+  $("#np-card").textContent = active && s.active_card ? "🪪 " + (card && card.title ? card.title : s.active_card) : "";
+  $("#np-progress").style.width = active && tr.duration ? Math.min(100, 100 * tr.position / tr.duration) + "%" : "0";
+  $("#btn-playpause").textContent = s.playing ? "⏸" : "▶";
+
+  const vol = $("#vol");
+  vol.max = s.max_volume;
+  if (document.activeElement !== vol) vol.value = s.volume;
+  $("#vol-val").textContent = vol.value + " %";
+  $("#vol-max").textContent = t("maxVolumeNote", { n: s.max_volume });
+  $("#version").textContent = t("version", { v: s.version });
+
+  // editor: fill in the card number when a card is put on the box
+  const ed = $("#editor");
+  if (ed.open && s.last_seen && s.last_seen.id && s.last_seen.at !== editorSeenAt && !editingExisting) {
+    $("#editor-form").id.value = s.last_seen.id;
+    editorSeenAt = s.last_seen.at;
+  }
+  renderBanners();
+}
+function renderBanners() {
+  const b = $("#banners"); b.replaceChildren();
+  const s = state; if (!s) return;
+  if (!s.logged_in) {
+    b.append(el("div", { class: "banner bad" }, el("span", {}, t("noSpotify")),
+      el("button", { onclick: () => showTab("more") }, "Spotify →")));
+  }
+  const seen = s.last_seen;
+  if (seen && seen.id && seen.id !== dismissedSeen && !cards.some(c => c.id === seen.id) &&
+      Date.now() - Date.parse(seen.at) < 15 * 60 * 1000 && !$("#editor").open) {
+    b.append(el("div", { class: "banner" },
+      el("span", {}, t("newCardSeen", { id: seen.id })),
+      el("span", {},
+        el("button", { class: "primary", onclick: () => openEditor({ id: seen.id }) }, t("assign")), " ",
+        el("button", { "aria-label": "close", onclick: () => { dismissedSeen = seen.id; sessionStorage.setItem("boxify-dismissed", seen.id); renderBanners(); } }, "✕"))));
+  }
+}
+
+// ------------------------------------------------------------------ player
+document.querySelectorAll("[data-cmd]").forEach(b => b.addEventListener("click", () => player(b.dataset.cmd)));
+$("#btn-playpause").addEventListener("click", () => player(state && state.playing ? "pause" : "resume"));
+async function player(cmd, body) {
+  try { await api("POST", "/player/" + cmd, body); setTimeout(poll, 300); }
+  catch (e) { toast(t("errorPrefix") + e.message); }
+}
+let volTimer;
+$("#vol").addEventListener("input", e => {
+  $("#vol-val").textContent = e.target.value + " %";
+  clearTimeout(volTimer);
+  volTimer = setTimeout(() => player("volume", { volume: Number(e.target.value) }), 150);
+});
+
+// ------------------------------------------------------------------ cards
+async function loadCards() {
+  try { cards = (await api("GET", "/cards")).cards; renderCards(); }
+  catch (e) { toast(t("errorPrefix") + e.message); }
+}
+$("#card-filter").addEventListener("input", renderCards);
+function cmdLabel(c) { return t("cmd_" + c.command) + (c.command === "vol_set" ? " " + c.arg + " %" : ""); }
+function renderCards() {
+  const q = $("#card-filter").value.trim().toLowerCase();
+  const list = $("#card-list"); list.replaceChildren();
+  const shown = cards.filter(c => !q || (c.title || "").toLowerCase().includes(q) || c.id.includes(q));
+  $("#cards-empty").hidden = cards.length > 0;
+  for (const c of shown) {
+    const img = safeImg(c.cover);
+    const badges = [];
+    if (c.kind === "content") {
+      if (c.resume) badges.push(el("span", { class: "badge" }, "⏯ " + t("resumeShort")));
+      if (c.shuffle) badges.push(el("span", { class: "badge" }, "🔀"));
+      if (c.repeat) badges.push(el("span", { class: "badge" }, "🔁"));
+      if (c.broken) badges.push(el("span", { class: "badge warn" }, t("broken")));
+    } else badges.push(el("span", { class: "badge" }, t("kindCommand")));
+    list.append(el("li", {},
+      img ? el("img", { src: img, alt: "", loading: "lazy" }) : el("div", { class: "thumb" }, c.kind === "command" ? "⚙" : "♪"),
+      el("div", { class: "meta" },
+        el("div", {}, c.kind === "command" ? cmdLabel(c) : (c.title || c.uri)),
+        el("div", { class: "muted small mono" }, c.id),
+        el("div", { class: "badges" }, badges)),
+      el("div", { class: "actions" },
+        c.kind === "content" ? el("button", { title: t("play"), "aria-label": t("play"), onclick: () => testCard(c.id) }, "▶") : null,
+        el("button", { title: t("edit"), "aria-label": t("edit"), onclick: () => openEditor(c) }, "✎"),
+        el("button", { class: "danger", title: t("del"), "aria-label": t("del"), onclick: () => deleteCard(c) }, "🗑"))));
+  }
+}
+async function testCard(id) {
+  try { await api("POST", "/card", { card_id: id }); setTimeout(poll, 300); showTab("now"); }
+  catch (e) { toast(t("errorPrefix") + e.message); }
+}
+async function deleteCard(c) {
+  if (!confirm(t("confirmDelete", { id: c.id }))) return;
+  try { await api("DELETE", "/cards/" + encodeURIComponent(c.id)); toast(t("deleted")); loadCards(); }
+  catch (e) { toast(t("errorPrefix") + e.message); }
+}
+
+// ------------------------------------------------------------------ editor
+let editingExisting = false, editorSeenAt = null;
+$("#btn-new-card").addEventListener("click", () => {
+  // take over a card that was just put on the box and is not assigned yet
+  const seen = state && state.last_seen;
+  const fresh = seen && seen.id && !cards.some(c => c.id === seen.id) && Date.now() - Date.parse(seen.at) < 15 * 60 * 1000;
+  openEditor(fresh ? { id: seen.id } : {});
+});
+$("#editor").addEventListener("close", renderBanners);
+$("#ed-cancel").addEventListener("click", () => $("#editor").close());
+function openEditor(c) {
+  const f = $("#editor-form");
+  editingExisting = !!(c.id && cards.some(x => x.id === c.id));
+  editorSeenAt = state && state.last_seen ? state.last_seen.at : null;
+  f.reset();
+  $("#editor-title").textContent = editingExisting ? t("editCard") : t("newCardTitle");
+  f.id.value = c.id || "";
+  f.id.readOnly = editingExisting;
+  $("#editor-hint").hidden = editingExisting;
+  f.kind.value = c.kind || "content";
+  f.uri.value = c.uri || ""; f.cover.value = c.cover || ""; f.title.value = c.title || "";
+  f.resume.checked = !!c.resume; f.shuffle.checked = !!c.shuffle; f.repeat.checked = !!c.repeat;
+  f.command.value = c.command || "stop"; f.arg.value = c.arg || 30;
+  $("#search-q").value = ""; $("#search-results").replaceChildren();
+  $("#editor-error").hidden = true;
+  showPicked(c.uri ? { uri: c.uri, name: c.title, image_url: c.cover } : null);
+  syncKind();
+  $("#editor").showModal();
+  renderBanners();
+}
+function syncKind() {
+  const f = $("#editor-form");
+  $("#ed-content").hidden = f.kind.value !== "content";
+  $("#ed-command").hidden = f.kind.value !== "command";
+  $("#ed-arg").hidden = f.command.value !== "vol_set";
+}
+$("#editor-form").addEventListener("change", syncKind);
+function showPicked(item) {
+  const p = $("#picked");
+  if (!item || !item.uri) { p.hidden = true; return; }
+  p.hidden = false;
+  const img = safeImg(item.image_url);
+  $("#picked-cover").hidden = !img; if (img) $("#picked-cover").src = img;
+  $("#picked-title").textContent = item.name || "";
+  $("#picked-uri").textContent = item.uri;
+}
+function pick(item) {
+  const f = $("#editor-form");
+  f.uri.value = item.uri; f.cover.value = safeImg(item.image_url) || "";
+  if (item.name) f.title.value = item.name;
+  // audiobooks: continue where it stopped by default
+  if (/^spotify:(album|show):/.test(item.uri) && !editingExisting) f.resume.checked = true;
+  showPicked(item);
+  $("#search-results").replaceChildren();
+}
+let searchTimer, searchSeq = 0;
+$("#search-q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 350); });
+$("#search-type").addEventListener("change", runSearch);
+async function runSearch() {
+  const q = $("#search-q").value.trim();
+  const box = $("#search-results");
+  if (!q) { box.replaceChildren(); return; }
+  const seq = ++searchSeq;
+  box.replaceChildren(el("p", { class: "muted small" }, t("searching")));
+  try {
+    if (/^(https:\/\/open\.spotify\.com\/|spotify:)/.test(q)) {
+      const r = await api("GET", "/spotify/resolve?link=" + encodeURIComponent(q));
+      if (seq !== searchSeq) return;
+      pick({ uri: r.uri, name: r.title || "", image_url: r.cover });
+      return;
+    }
+    const r = await api("GET", "/spotify/search?type=" + $("#search-type").value + "&q=" + encodeURIComponent(q));
+    if (seq !== searchSeq) return;
+    box.replaceChildren();
+    if (!r.items.length) box.append(el("p", { class: "muted small" }, t("noResults")));
+    for (const it of r.items) {
+      const img = safeImg(it.image_url);
+      const sub = (it.artist_names || []).join(", ") || it.owner_username || "";
+      box.append(el("button", { type: "button", onclick: () => pick(it) },
+        img ? el("img", { src: img, alt: "", loading: "lazy" }) : null,
+        el("div", {}, it.name), el("div", { class: "muted" }, sub + (it.year ? " · " + it.year : ""))));
+    }
+  } catch (e) {
+    if (seq === searchSeq) box.replaceChildren(el("p", { class: "error small" }, t("errorPrefix") + e.message));
+  }
+}
+$("#editor-form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const f = ev.target;
+  const err = $("#editor-error");
+  const card = { kind: f.kind.value };
+  if (card.kind === "content") {
+    if (!f.uri.value) { err.textContent = t("pickContent"); err.hidden = false; return; }
+    Object.assign(card, { uri: f.uri.value, title: f.title.value.trim(), cover: f.cover.value,
+      resume: f.resume.checked, shuffle: f.shuffle.checked, repeat: f.repeat.checked });
+  } else {
+    Object.assign(card, { command: f.command.value, title: t("cmd_" + f.command.value) });
+    if (card.command === "vol_set") card.arg = Number(f.arg.value);
+  }
+  if (!f.id.reportValidity()) return;
+  try {
+    await api("PUT", "/cards/" + encodeURIComponent(f.id.value.trim()), card);
+    $("#editor").close(); toast(t("saved")); loadCards();
+  } catch (e) { err.textContent = t("errorPrefix") + e.message; err.hidden = false; }
+});
+
+// ------------------------------------------------------------------ settings
+async function loadSettings() {
+  try {
+    settings = await api("GET", "/settings");
+    const f = $("#settings-form");
+    for (const [k, v] of Object.entries(settings)) {
+      const i = f.elements[k]; if (!i) continue;
+      if (i.type === "checkbox") i.checked = v; else i.value = v;
+    }
+    syncOutputs();
+  } catch (e) { toast(t("errorPrefix") + e.message); }
+}
+function syncOutputs() {
+  const f = $("#settings-form");
+  f.querySelectorAll("output").forEach(o => { o.textContent = f.elements[o.dataset.for].value + " %"; });
+  f.elements.startup_volume.max = f.elements.max_volume.value;
+}
+$("#settings-form").addEventListener("input", syncOutputs);
+$("#settings-form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const f = ev.target, body = {};
+  for (const i of f.elements) {
+    if (!i.name) continue;
+    body[i.name] = i.type === "checkbox" ? i.checked : Number(i.value);
+  }
+  try { await api("PUT", "/settings", body); toast(t("saved")); }
+  catch (e) { toast(t("errorPrefix") + e.message); }
+});
+
+// ------------------------------------------------------------------ more
+async function loadMore() {
+  const box = $("#spotify-status"); box.replaceChildren();
+  try {
+    const a = await api("GET", "/spotify/auth");
+    if (a.waiting) {
+      box.append(el("p", {}, t("spotifyWait")),
+        el("p", {}, el("a", { class: "button primary", href: a.url, target: "_blank", rel: "noopener noreferrer" }, a.url.replace("https://", ""))),
+        el("p", {}, t("spotifyCode") + ": ", el("strong", { class: "mono" }, a.code)));
+      setTimeout(() => { if ($("#tab-more").classList.contains("active")) loadMore(); }, 5000);
+    } else if (state && state.logged_in) {
+      box.append(el("p", {}, t("spotifyOk", { user: state.user || "Spotify" })));
+    } else {
+      box.append(el("p", { class: "muted" }, t("spotifyUnknown")));
+      setTimeout(() => { if ($("#tab-more").classList.contains("active")) loadMore(); }, 3000);
+    }
+  } catch (e) { box.append(el("p", { class: "error" }, t("errorPrefix") + e.message)); }
+}
+$("#btn-export").addEventListener("click", async ev => {
+  if (!pin) return; // plain link works without PIN
+  ev.preventDefault();
+  const data = await api("GET", "/export");
+  const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" })), download: "boxify-export.json" });
+  a.click();
+});
+$("#import-file").addEventListener("change", async ev => {
+  const file = ev.target.files[0]; ev.target.value = "";
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    const r = await api("POST", "/import", { ...data, replace: false });
+    toast(t("importDone", { n: r.imported })); loadCards();
+  } catch (e) { toast(t("errorPrefix") + e.message); }
+});
+$("#phoniebox-file").addEventListener("change", async ev => {
+  const file = ev.target.files[0]; ev.target.value = "";
+  const box = $("#phoniebox-preview"); box.replaceChildren();
+  if (!file) return;
+  try {
+    const res = await api("POST", "/import/phoniebox", file, true);
+    const list = el("ul", { class: "list preview" }, res.cards.map(c =>
+      el("li", {}, el("strong", {}, c.kind === "command" ? cmdLabel(c) : c.title), " ", el("span", { class: "muted small mono" }, c.id))));
+    const replace = el("input", { type: "checkbox" });
+    const withSettings = el("input", { type: "checkbox", checked: true });
+    box.append(el("p", {}, t("importPreview", { n: res.cards.length })), list);
+    if (res.warnings && res.warnings.length) {
+      box.append(el("p", {}, el("strong", {}, t("warnings"))), el("ul", {}, res.warnings.map(w => el("li", { class: "small" }, w))));
+    }
+    box.append(
+      el("label", { class: "check" }, withSettings, " ", t("importSettings")), el("br"),
+      el("label", { class: "check" }, replace, " ", t("importReplace")), el("br"),
+      el("button", { class: "primary", onclick: async () => {
+        try {
+          const r = await api("POST", "/import", { cards: res.cards, settings: withSettings.checked ? res.settings : undefined, replace: replace.checked });
+          toast(t("importDone", { n: r.imported })); box.replaceChildren(); loadCards();
+        } catch (e) { toast(t("errorPrefix") + e.message); }
+      } }, t("importApply")));
+  } catch (e) { box.append(el("p", { class: "error" }, t("errorPrefix") + e.message)); }
+});
+
+// ------------------------------------------------------------------ start
+applyI18n();
+loadCards().then(poll);

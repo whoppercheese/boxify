@@ -3,11 +3,15 @@
 package api
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
+	"strings"
+	"time"
 
 	"github.com/whoppercheese/boxify/internal/agent"
 	"github.com/whoppercheese/boxify/internal/librespot"
@@ -20,6 +24,8 @@ type Server struct {
 	Spotify *librespot.Client
 	PIN     string
 	Version string
+	// UI serves the web UI (static files); nil disables it.
+	UI http.Handler
 }
 
 func (s *Server) Handler() http.Handler {
@@ -34,12 +40,20 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/v1/settings", s.putSettings)
 	mux.HandleFunc("POST /api/v1/player/{cmd}", s.player)
 	mux.HandleFunc("GET /api/v1/spotify/auth", s.spotifyAuth)
+	mux.HandleFunc("GET /api/v1/spotify/search", s.search)
+	mux.HandleFunc("GET /api/v1/spotify/resolve", s.resolve)
+	mux.HandleFunc("GET /api/v1/export", s.export)
+	mux.HandleFunc("POST /api/v1/import", s.importJSON)
+	mux.HandleFunc("POST /api/v1/import/phoniebox", s.importPhoniebox)
+	if s.UI != nil {
+		mux.Handle("GET /", s.UI)
+	}
 	return s.auth(mux)
 }
 
 func (s *Server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.PIN != "" && r.URL.Path != "/healthz" {
+		if s.PIN != "" && strings.HasPrefix(r.URL.Path, "/api/") {
 			if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Boxify-Pin")), []byte(s.PIN)) != 1 {
 				writeErr(w, http.StatusUnauthorized, errors.New("pin required"))
 				return
@@ -60,14 +74,24 @@ func writeErr(w http.ResponseWriter, status int, err error) {
 }
 
 func decode(r *http.Request, v any) error {
-	r.Body = http.MaxBytesReader(nil, r.Body, 1<<20)
-	d := json.NewDecoder(r.Body)
+	d := json.NewDecoder(io.LimitReader(r.Body, 4<<20))
 	d.DisallowUnknownFields()
 	return d.Decode(v)
 }
 
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"version": s.Version, "state": s.Agent.State()})
+	out := map[string]any{"version": s.Version, "state": s.Agent.State()}
+	if s.Spotify != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if st, err := s.Spotify.Status(ctx); err == nil {
+			out["user"] = st.Username
+			if st.Track != nil {
+				out["track"] = st.Track
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) card(w http.ResponseWriter, r *http.Request) {

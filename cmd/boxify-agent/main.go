@@ -3,6 +3,7 @@
 //
 //	boxify-agent [-config /etc/boxify/agent.yaml]       run the agent
 //	boxify-agent card <id> [-api http://127.0.0.1:8080]  simulate a card
+//	boxify-agent import-phoniebox <dir> [-apply] [-replace] [-api URL]
 //	boxify-agent version
 package main
 
@@ -26,9 +27,11 @@ import (
 	"github.com/whoppercheese/boxify/internal/api"
 	"github.com/whoppercheese/boxify/internal/config"
 	"github.com/whoppercheese/boxify/internal/librespot"
+	"github.com/whoppercheese/boxify/internal/phoniebox"
 	"github.com/whoppercheese/boxify/internal/reader"
 	"github.com/whoppercheese/boxify/internal/sound"
 	"github.com/whoppercheese/boxify/internal/store"
+	"github.com/whoppercheese/boxify/internal/web"
 )
 
 // Set at build time: -ldflags "-X main.version=..."
@@ -39,6 +42,8 @@ func main() {
 		switch os.Args[1] {
 		case "card":
 			os.Exit(cardCmd(os.Args[2:]))
+		case "import-phoniebox":
+			os.Exit(importPhonieboxCmd(os.Args[2:]))
 		case "version":
 			fmt.Println(version)
 			return
@@ -92,7 +97,7 @@ func run(args []string) error {
 
 	srv := &http.Server{
 		Addr:              cfg.Listen,
-		Handler:           (&api.Server{Agent: ag, Store: st, Spotify: lr, PIN: cfg.PIN, Version: version}).Handler(),
+		Handler:           (&api.Server{Agent: ag, Store: st, Spotify: lr, PIN: cfg.PIN, Version: version, UI: web.Handler()}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {
@@ -158,4 +163,63 @@ func reorder(args []string) []string {
 		pos = append(pos, a)
 	}
 	return append(flags, pos...)
+}
+
+// importPhoniebox reads a Phoniebox directory (or a copy of it) and prints
+// what would be imported; with -apply it sends it to the running agent.
+func importPhonieboxCmd(args []string) int {
+	fs := flag.NewFlagSet("import-phoniebox", flag.ExitOnError)
+	apiURL := fs.String("api", "http://127.0.0.1:8080", "agent API base URL")
+	pin := fs.String("pin", os.Getenv("BOXIFY_PIN"), "API PIN (or BOXIFY_PIN)")
+	apply := fs.Bool("apply", false, "import into the running agent")
+	replace := fs.Bool("replace", false, "with -apply: replace all existing cards")
+	noSettings := fs.Bool("no-settings", false, "with -apply: keep the current settings")
+	fs.Parse(reorder(args))
+	if fs.NArg() != 1 {
+		fmt.Fprintln(os.Stderr, "usage: boxify-agent import-phoniebox <dir> [-apply] [-replace] [-no-settings]")
+		return 2
+	}
+	res, err := phoniebox.Import(os.DirFS(fs.Arg(0)))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	for _, c := range res.Cards {
+		if c.Kind == store.KindCommand {
+			fmt.Printf("%s  command %s %d\n", c.ID, c.Command, c.Arg)
+		} else {
+			fmt.Printf("%s  %s  %s  shuffle=%v repeat=%v resume=%v\n", c.ID, c.Title, c.URI, c.Shuffle, c.Repeat, c.Resume)
+		}
+	}
+	for _, w := range res.Warnings {
+		fmt.Println("note:", w)
+	}
+	fmt.Printf("%d cards; settings: max %d, start %d, step %d, lock %ds, idle %dmin\n", len(res.Cards),
+		res.Settings.MaxVolume, res.Settings.StartupVolume, res.Settings.VolumeStep, res.Settings.SecondSwipeLockSeconds, res.Settings.IdleShutdownMinutes)
+	if !*apply {
+		fmt.Println("(preview only, add -apply to import)")
+		return 0
+	}
+	body := map[string]any{"cards": res.Cards, "replace": *replace}
+	if !*noSettings {
+		body["settings"] = res.Settings
+	}
+	b, _ := json.Marshal(body)
+	req, _ := http.NewRequest(http.MethodPost, *apiURL+"/api/v1/import", bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	if *pin != "" {
+		req.Header.Set("X-Boxify-Pin", *pin)
+	}
+	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	defer resp.Body.Close()
+	out, _ := io.ReadAll(resp.Body)
+	fmt.Print(string(out))
+	if resp.StatusCode >= 300 {
+		return 1
+	}
+	return 0
 }

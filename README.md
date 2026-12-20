@@ -34,7 +34,7 @@ RFID reader ─► box-agent ─► go-librespot ─► ALSA ─► speaker
 
 ## Migrating from Phoniebox
 
-An importer for Phoniebox v2 (card assignments, Spotify folders, command cards, volume settings) is planned.
+boxify imports Phoniebox v2 card assignments, Spotify folders, command cards and volume settings – from the web UI (upload an archive) or with `boxify-agent import-phoniebox`. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#importing-from-a-phoniebox).
 
 ## Disclaimer
 

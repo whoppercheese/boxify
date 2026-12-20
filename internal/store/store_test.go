@@ -86,3 +86,29 @@ func TestCorruptFileIsAnError(t *testing.T) {
 		t.Fatal("expected error for corrupt file")
 	}
 }
+
+func TestExportImport(t *testing.T) {
+	a, _ := Open(t.TempDir())
+	a.PutCard(Card{ID: "0001", Kind: KindContent, URI: "spotify:album:A"})
+	a.PutCard(Card{ID: "0002", Kind: KindCommand, Command: "next"})
+	ex := a.Export()
+
+	b, _ := Open(t.TempDir())
+	b.PutCard(Card{ID: "0003", Kind: KindContent, URI: "spotify:album:C"})
+	if err := b.Import(ex, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Cards()) != 3 {
+		t.Fatalf("merge: %d cards", len(b.Cards()))
+	}
+	if err := b.Import(ex, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Cards()) != 2 {
+		t.Fatalf("replace: %d cards", len(b.Cards()))
+	}
+	bad := Export{Cards: []Card{{ID: "x", Kind: KindContent}}}
+	if err := b.Import(bad, true); err == nil || len(b.Cards()) != 2 {
+		t.Fatal("invalid import accepted or partially applied")
+	}
+}
