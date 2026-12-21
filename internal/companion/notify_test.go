@@ -76,8 +76,12 @@ func TestNotifier(t *testing.T) {
 	if m := h.take(); len(m) != 1 || m[0].Problem != "spotify" {
 		t.Fatalf("repeat after 6 h: %+v", m)
 	}
-	// solved
+	// solved: only after 15 minutes without the problem
 	rec(6*time.Hour+20*time.Minute, true, false)
+	if m := h.take(); len(m) != 0 {
+		t.Fatalf("resolved too early: %+v", m)
+	}
+	rec(6*time.Hour+36*time.Minute, true, false)
 	if m := h.take(); len(m) != 1 || m[0].State != "resolved" || !strings.Contains(m[0].Message, "Wieder in Ordnung: Spotify-Anmeldung") {
 		t.Fatalf("resolved: %+v", m)
 	}
@@ -118,5 +122,32 @@ func TestNotifyTestButton(t *testing.T) {
 	}
 	if m := h.take(); len(m) != 1 {
 		t.Fatalf("%+v", m)
+	}
+}
+
+// Undervoltage "right now" comes and goes every minute: one message, no
+// "fine again" in between.
+func TestNotifierUndervoltageFlapping(t *testing.T) {
+	h := &hook{}
+	ts := h.server()
+	defer ts.Close()
+	n := &Notifier{URL: ts.URL, Lang: "de"}
+	t0 := time.Date(2026, 12, 21, 8, 0, 0, 0, time.UTC)
+	for i := 0; i < 60; i++ {
+		at := t0.Add(time.Duration(i) * time.Minute)
+		n.Update(context.Background(), Record{Heartbeat: Heartbeat{Box: "kz", SpotifyLoggedIn: true,
+			UnderVoltageNow: i%2 == 0, UnderVoltageSinceBoot: true}, Received: at}, at)
+	}
+	m := h.take()
+	if len(m) != 1 || m[0].State != "problem" || !strings.HasPrefix(m[0].Problem, "undervoltage") {
+		t.Fatalf("flapping: %+v", m)
+	}
+	// a restart without undervoltage: fine again after 15 minutes
+	for i := 60; i < 80; i++ {
+		at := t0.Add(time.Duration(i) * time.Minute)
+		n.Update(context.Background(), Record{Heartbeat: Heartbeat{Box: "kz", SpotifyLoggedIn: true}, Received: at}, at)
+	}
+	if m := h.take(); len(m) != 1 || m[0].State != "resolved" || m[0].Problem != "undervoltage" {
+		t.Fatalf("resolved: %+v", m)
 	}
 }

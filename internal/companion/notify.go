@@ -33,9 +33,12 @@ type Notifier struct {
 	Confirm time.Duration
 	// Repeat per problem while it lasts. Defaults: undervoltage 24 h, else 6 h.
 	Repeat map[string]time.Duration
-	State  string // file for the notification state
-	HTTP   *http.Client
-	Log    *slog.Logger
+	// ResolveAfter: a problem must be gone this long before "fine again" is
+	// sent; if it comes back earlier nothing is sent (default 15 min).
+	ResolveAfter time.Duration
+	State        string // file for the notification state
+	HTTP         *http.Client
+	Log          *slog.Logger
 
 	mu sync.Mutex
 	st map[string]map[string]*notifyState // box → problem → state
@@ -44,6 +47,9 @@ type Notifier struct {
 type notifyState struct {
 	FirstSeen time.Time `json:"first_seen"`
 	LastSent  time.Time `json:"last_sent,omitempty"`
+	// Gone: when the problem was last missing from a report (it counts as
+	// solved only after ResolveAfter without it).
+	Gone time.Time `json:"gone,omitempty"`
 }
 
 // Message is the webhook body.
@@ -100,6 +106,13 @@ func (n *Notifier) confirm() time.Duration {
 	return 4 * time.Minute
 }
 
+func (n *Notifier) resolveAfter() time.Duration {
+	if n.ResolveAfter > 0 {
+		return n.ResolveAfter
+	}
+	return 15 * time.Minute
+}
+
 func (n *Notifier) repeat(p string) time.Duration {
 	if d, ok := n.Repeat[p]; ok {
 		return d
@@ -153,18 +166,19 @@ func (n *Notifier) Update(ctx context.Context, rec Record, now time.Time) {
 		box = map[string]*notifyState{}
 		n.st[rec.Box] = box
 	}
+	// Undervoltage right now and since the start are one problem here
+	// (the flag "right now" comes and goes); the text says which.
+	if s := box["undervoltage_now"]; s != nil { // state from older versions
+		box["undervoltage"] = s
+		delete(box, "undervoltage_now")
+	}
 	current := map[string]bool{}
 	for _, p := range Problems(rec) {
+		if p == "undervoltage_now" {
+			p = "undervoltage"
+		}
 		if notifyProblems[p] {
 			current[p] = true
-		}
-	}
-	// undervoltage right now includes "since start"
-	if current["undervoltage_now"] {
-		delete(current, "undervoltage")
-		if s := box["undervoltage"]; s != nil {
-			box["undervoltage_now"] = s
-			delete(box, "undervoltage")
 		}
 	}
 	var msgs []Message
@@ -179,16 +193,21 @@ func (n *Notifier) Update(ctx context.Context, rec Record, now time.Time) {
 			box[p] = &notifyState{FirstSeen: now}
 			continue // confirm with a later report
 		}
+		s.Gone = time.Time{} // back (or still there)
 		due := s.LastSent.IsZero() && now.Sub(s.FirstSeen) >= n.confirm() ||
 			!s.LastSent.IsZero() && now.Sub(s.LastSent) >= n.repeat(p)
 		if !due {
 			continue
 		}
-		text := n.text(p)
+		key := p
+		if p == "undervoltage" && rec.UnderVoltageNow {
+			key = "undervoltage_now"
+		}
+		text := n.text(key)
 		if p == "hot" {
 			text = fmt.Sprintf(text, fmt.Sprintf("%.0f °C", rec.TempC))
 		}
-		if n.send(ctx, Message{Title: "boxify: " + rec.Box, Message: text, Severity: "warning", Box: rec.Box, Problem: p, State: "problem", URL: n.PageURL}) {
+		if n.send(ctx, Message{Title: "boxify: " + rec.Box, Message: text, Severity: "warning", Box: rec.Box, Problem: key, State: "problem", URL: n.PageURL}) {
 			s.LastSent = now
 		}
 	}
@@ -196,10 +215,18 @@ func (n *Notifier) Update(ctx context.Context, rec Record, now time.Time) {
 		if current[p] {
 			continue
 		}
-		if !s.LastSent.IsZero() {
-			msgs = append(msgs, Message{Title: "boxify: " + rec.Box, Message: fmt.Sprintf(n.text("resolved"), n.text("n."+p)),
-				Severity: "info", Box: rec.Box, Problem: p, State: "resolved", URL: n.PageURL})
+		if s.LastSent.IsZero() { // never told anyone: just forget it
+			delete(box, p)
+			continue
 		}
+		if s.Gone.IsZero() {
+			s.Gone = now
+		}
+		if now.Sub(s.Gone) < n.resolveAfter() {
+			continue // wait: it may come back
+		}
+		msgs = append(msgs, Message{Title: "boxify: " + rec.Box, Message: fmt.Sprintf(n.text("resolved"), n.text("n."+p)),
+			Severity: "info", Box: rec.Box, Problem: p, State: "resolved", URL: n.PageURL})
 		delete(box, p)
 	}
 	for _, m := range msgs {
