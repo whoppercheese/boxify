@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -238,8 +239,8 @@ func (s *Server) reject(w http.ResponseWriter, r *http.Request) {
 	redirectMsg(w, r, "rejected")
 }
 
-// removeBox unregisters a box (its token stops working). Status and backups
-// stay on disk until the name is used again.
+// removeBox unregisters a box (its token stops working) and deletes its
+// Spotify login. Status and backups stay on disk.
 func (s *Server) removeBox(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("confirm") != "yes" {
 		redirectMsg(w, r, "confirm")
@@ -249,6 +250,9 @@ func (s *Server) removeBox(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "gone")
 		return
 	}
+	s.mu.Lock()
+	os.Remove(s.spotifyFile(r.PathValue("box"))) // a removed box's login does not stay here
+	s.mu.Unlock()
 	s.log().Info("box removed", "name", r.PathValue("box"))
 	redirectMsg(w, r, "removed")
 }

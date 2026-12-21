@@ -55,6 +55,14 @@ type Network struct {
 type Librespot struct {
 	// Base URL of the go-librespot API.
 	URL string `yaml:"url"`
+	// go-librespot's state file (Spotify login and device ID). Needed to keep
+	// the login on the companion and to bring it back after reflashing.
+	// Empty: not supported.
+	StateFile string `yaml:"state_file"`
+	// Owner of the state file (user go-librespot runs as), e.g. "boxify".
+	StateOwner string `yaml:"state_owner"`
+	// Command that restarts go-librespot after the state file was restored.
+	RestartCommand []string `yaml:"restart_command"`
 }
 
 type Reader struct {

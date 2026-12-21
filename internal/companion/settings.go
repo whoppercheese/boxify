@@ -21,6 +21,12 @@ type Settings struct {
 	// Rejected: the server at this address rejected the box; it is not
 	// asked again unless the address is saved by hand.
 	Rejected string `json:"rejected,omitempty"`
+	// KeepSpotify: keep the Spotify login on the server, so a reflashed box
+	// gets it back (opt-in).
+	KeepSpotify bool `json:"keep_spotify,omitempty"`
+	// RestorePending: the server approved this box as a replacement; fetch
+	// cards, settings and Spotify login once.
+	RestorePending bool `json:"restore_pending,omitempty"`
 }
 
 func (s Settings) Enabled() bool { return s.URL != "" && s.Token != "" }

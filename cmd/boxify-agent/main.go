@@ -20,7 +20,9 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"os/user"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -142,6 +144,12 @@ func run(args []string) error {
 		Log:     log,
 		Wake:    make(chan struct{}, 1),
 	}
+	if cfg.Librespot.StateFile != "" {
+		comp.SpotifyState = func() []byte { return spotifyState(cfg.Librespot.StateFile) }
+	}
+	comp.Restore = func(ctx context.Context, r companion.Restore) error {
+		return restore(ctx, cfg, st, ag, r, log)
+	}
 	go comp.Run(ctx, 30*time.Second)
 
 	srv := &http.Server{
@@ -205,6 +213,92 @@ func collect(ctx context.Context, cfg config.Config, ag *agent.Agent, st *store.
 		hb.Errors = append(hb.Errors, companion.LogEntry{Time: e.Time.UTC(), Level: e.Level.String(), Msg: e.Msg})
 	}
 	return hb
+}
+
+// spotifyState returns go-librespot's state file if it holds a login.
+func spotifyState(path string) []byte {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var st struct {
+		Credentials struct {
+			Username string `json:"username"`
+		} `json:"credentials"`
+	}
+	if json.Unmarshal(b, &st) != nil || st.Credentials.Username == "" {
+		return nil
+	}
+	return b
+}
+
+// restore applies what the companion sent after the box was set up again:
+// cards and settings (all of them on an empty box, else added), and the
+// Spotify login if the box is not logged in.
+func restore(ctx context.Context, cfg config.Config, st *store.Store, ag *agent.Agent, r companion.Restore, log *slog.Logger) error {
+	if len(r.Backup) > 0 {
+		var e store.Export
+		if err := json.Unmarshal(r.Backup, &e); err != nil {
+			return fmt.Errorf("backup: %w", err)
+		}
+		empty := len(st.Cards()) == 0
+		if err := st.Import(e, empty); err != nil {
+			return fmt.Errorf("backup: %w", err)
+		}
+		log.Info("restored cards", "cards", len(e.Cards), "replaced", empty)
+	}
+	path := cfg.Librespot.StateFile
+	if len(r.Spotify) == 0 || path == "" {
+		return nil
+	}
+	if ag.State().LoggedIn && spotifyState(path) != nil {
+		log.Info("spotify already logged in, login from the server not used")
+		return nil
+	}
+	// go-librespot may write its (empty) state while stopping: check and do
+	// it once more, then it has loaded the login and keeps it.
+	for try := 0; try < 2; try++ {
+		if err := writeOwned(path, r.Spotify, cfg.Librespot.StateOwner); err != nil {
+			return fmt.Errorf("spotify login: %w", err)
+		}
+		if c := cfg.Librespot.RestartCommand; len(c) > 0 {
+			if out, err := exec.CommandContext(ctx, c[0], c[1:]...).CombinedOutput(); err != nil {
+				return fmt.Errorf("restart go-librespot: %v %s", err, out)
+			}
+		}
+		time.Sleep(3 * time.Second)
+		if spotifyState(path) != nil {
+			log.Info("restored spotify login")
+			return nil
+		}
+	}
+	return errors.New("spotify login: go-librespot did not keep it")
+}
+
+// writeOwned writes a file atomically (mode 0600) owned by user.
+func writeOwned(path string, b []byte, owner string) error {
+	tmp := path + ".boxify-tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	if owner != "" {
+		u, err := user.Lookup(owner)
+		if err != nil {
+			os.Remove(tmp)
+			return err
+		}
+		uid, _ := strconv.Atoi(u.Uid)
+		gid, _ := strconv.Atoi(u.Gid)
+		if err := os.Chown(tmp, uid, gid); err != nil {
+			os.Remove(tmp)
+			return err
+		}
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // cardCmd simulates a card via the local API (dev client, tests).

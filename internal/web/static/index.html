@@ -138,6 +138,11 @@
           <button type="button" id="companion-off" data-i18n="companionOff">Switch off</button>
         </div>
       </form>
+      <div id="companion-spotify-row" hidden>
+        <label class="check"><input type="checkbox" id="companion-spotify"> <span data-i18n="companionKeepSpotify">Keep the Spotify login on the server</span></label>
+        <p class="muted small" data-i18n="companionKeepSpotifyHelp">A box that is set up again (new SD card) then gets it back and does not need to be paired again. Revoke: Spotify account → Apps / devices.</p>
+        <p class="muted small" id="companion-spotify-state"></p>
+      </div>
     </div>
     <div class="card">
       <h2 data-i18n="backup">Backup</h2>

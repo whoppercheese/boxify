@@ -17,10 +17,11 @@ What it does now:
   login missing, undervoltage, very warm – repeated while it lasts and a
   message when it is fine again.
 
-Planned: adding boxes without tokens, restoring a reflashed box with one
-tap, Spotify login backup and cards in sync across boxes – see
-[MULTIBOX.md](MULTIBOX.md). Later (issue #5): a nightly playback probe,
-updates for the agent.
+- **Several boxes**: boxes find the server and are added with one click;
+  a reflashed box gets its cards, settings and Spotify login back.
+
+Planned: cards in sync across boxes – see [MULTIBOX.md](MULTIBOX.md).
+Later (issue #5): a nightly playback probe, updates for the agent.
 
 ## How it works
 
@@ -34,7 +35,8 @@ updates for the agent.
   from what the box says, and stores only a hash of it (`boxes.json`).
 - The token is stored on the box's data partition and never shown, never
   exported and never part of a backup.
-- The companion never changes anything on a box.
+- The companion changes nothing on a box, except when an admin restores a
+  reflashed box: then the box fetches its own backup and Spotify login.
 
 ## Install (Docker Compose)
 
@@ -121,9 +123,25 @@ Node-RED, ntfy (via a small flow) and others work the same way.
 
 A box that was set up again (same Raspberry Pi, new SD card) is recognised
 by its serial number: the status page offers *replaces kinderzimmer*, and a
-notification is sent. Adding it that way gives it the old name; the old
-token stops working. (Bringing back cards, settings and the Spotify login
-follows, see [MULTIBOX.md](MULTIBOX.md).)
+notification is sent. Adding it that way gives it the old name and brings
+back its cards and settings (from the latest backup) and – if it was kept –
+its Spotify login, so it plays right away without pairing Spotify again. The
+old token stops working. The same works for new hardware: choose *replaces
+…* when adding.
+
+## Spotify login on the server (opt-in)
+
+*More → Server → Keep the Spotify login on the server* (shown once the box
+is connected). The box then sends go-librespot's `state.json` (login and
+device ID) whenever it changes. The companion keeps it in
+`boxes/<name>/spotify.json` (mode 0600): never on the status page, never in
+a backup, not downloadable, only sent back to that box when it is restored.
+Switching the option off, or removing the box on the status page, deletes
+it on the server. The login can always be revoked in the Spotify account
+(*Apps / devices*).
+
+One Spotify account plays on one device at a time: the status page warns
+when two boxes use the same account.
 
 **Manage → Remove box** on the status page revokes a box's token. Requests
 nobody answers expire after 24 hours. **Switch off** on the box removes the
@@ -141,3 +159,5 @@ way (`BOXIFY_BOXES`).
   approval, and only to the box that made the request (it proves this with
   a secret it sent as a hash).
 - Backups contain cards (Spotify links) and settings, no Spotify login.
+- A kept Spotify login is as sensitive as a password for playing music on
+  that account: protect the server's data volume accordingly.

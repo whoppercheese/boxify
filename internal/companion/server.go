@@ -85,6 +85,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok\n") })
 	mux.HandleFunc("POST /api/v1/heartbeat", s.box(s.heartbeat))
 	mux.HandleFunc("PUT /api/v1/backup", s.box(s.backup))
+	mux.HandleFunc("PUT /api/v1/spotify", s.box(s.putSpotify))
+	mux.HandleFunc("DELETE /api/v1/spotify", s.box(s.deleteSpotify))
+	mux.HandleFunc("GET /api/v1/restore", s.box(s.restore))
 	mux.HandleFunc("POST /api/v1/pair", s.pairRequest)
 	mux.HandleFunc("POST /api/v1/pair/{id}", s.pairPoll)
 	mux.HandleFunc("GET /api/v1/boxes", s.admin(s.listJSON))
@@ -229,6 +232,7 @@ func backupFiles(dir string) ([]string, error) {
 type BoxView struct {
 	Name     string
 	Serial   string
+	Spotify  bool // Spotify login kept on the server
 	Seen     bool
 	Record   Record
 	Problems []string
@@ -239,7 +243,7 @@ func (s *Server) boxes() []BoxView {
 	var out []BoxView
 	for _, e := range s.Registry.Boxes() {
 		n := e.Name
-		v := BoxView{Name: n, Serial: e.Serial}
+		v := BoxView{Name: n, Serial: e.Serial, Spotify: s.hasSpotify(n)}
 		if b, err := os.ReadFile(filepath.Join(s.boxDir(n), "status.json")); err == nil && json.Unmarshal(b, &v.Record) == nil {
 			v.Seen = true
 			v.Problems = Problems(v.Record)
@@ -249,6 +253,18 @@ func (s *Server) boxes() []BoxView {
 			v.Backups = append(v.Backups, files[i])
 		}
 		out = append(out, v)
+	}
+	// One Spotify account plays on one device at a time.
+	users := map[string]int{}
+	for _, v := range out {
+		if v.Seen && v.Record.SpotifyUser != "" {
+			users[v.Record.SpotifyUser]++
+		}
+	}
+	for i, v := range out {
+		if v.Seen && users[v.Record.SpotifyUser] > 1 {
+			out[i].Problems = append(out[i].Problems, "shared_account")
+		}
 	}
 	return out
 }
