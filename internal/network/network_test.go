@@ -20,6 +20,9 @@ type fakeNM struct {
 	lastAdd   string
 	hotspotUp []string // profile (connection add ...) of each hotspot start
 	radioOff  bool
+	// noScanYet: the scan list is empty until a rescan was asked for
+	// (radio just switched on).
+	noScanYet bool
 }
 
 func (f *fakeNM) run(ctx context.Context, name string, args ...string) (string, error) {
@@ -35,6 +38,9 @@ func (f *fakeNM) run(ctx context.Context, name string, args ...string) (string, 
 			return "disabled\n", nil
 		}
 		return "enabled\n", nil
+	case cmd == "device wifi rescan ifname wlan0":
+		f.noScanYet = false
+		return "", nil
 	case cmd == "radio wifi on":
 		f.radioOff = false
 		return "", nil
@@ -51,7 +57,7 @@ func (f *fakeNM) run(ctx context.Context, name string, args ...string) (string, 
 		n := args[len(args)-1]
 		return "802-11-wireless.ssid:" + f.saved[n] + "\nconnection.autoconnect-priority:10\n", nil
 	case strings.HasPrefix(cmd, "-t -f SSID,SIGNAL,SECURITY"):
-		if f.conn == HotspotConn {
+		if f.conn == HotspotConn || f.noScanYet {
 			return "", nil // an access point sees no other networks
 		}
 		return "Home:70:WPA2\nHome:40:WPA2\nCafe\\:Guest:55:\n:30:WPA2\n", nil
@@ -117,8 +123,9 @@ func TestScanSavedAddDelete(t *testing.T) {
 
 func TestSetupOpensHotspotAndRetry(t *testing.T) {
 	f, m := newFake()
+	f.noScanYet = true // first start: the list fills only after a rescan
 	var started atomic.Int32
-	s := &Setup{M: m, SSID: "boxify-setup", Password: "boxify-setup", Grace: 50 * time.Millisecond,
+	s := &Setup{M: m, ScanWait: time.Millisecond, SSID: "boxify-setup", Password: "boxify-setup", Grace: 50 * time.Millisecond,
 		Interval: 10 * time.Millisecond, OnStart: func() { started.Add(1) }}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -160,7 +167,7 @@ func TestSetupOpensHotspotAndRetry(t *testing.T) {
 func TestSetupStaysQuietWhenConnected(t *testing.T) {
 	f, m := newFake()
 	f.state, f.conn = "connected", "boxify-Home"
-	s := &Setup{M: m, SSID: "x", Grace: 30 * time.Millisecond, Interval: 5 * time.Millisecond}
+	s := &Setup{M: m, ScanWait: time.Millisecond, SSID: "x", Grace: 30 * time.Millisecond, Interval: 5 * time.Millisecond}
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
 	s.Run(ctx)
@@ -171,7 +178,7 @@ func TestSetupStaysQuietWhenConnected(t *testing.T) {
 
 func TestSetupRetriesSavedNetworksWhenIdle(t *testing.T) {
 	f, m := newFake()
-	s := &Setup{M: m, SSID: "boxify-setup", Password: "boxify-setup", Grace: 0,
+	s := &Setup{M: m, ScanWait: time.Millisecond, SSID: "boxify-setup", Password: "boxify-setup", Grace: 0,
 		Interval: 5 * time.Millisecond, RetryEvery: 80 * time.Millisecond, RetryTimeout: 30 * time.Millisecond}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -221,7 +228,7 @@ func TestOpenOnRequestAndBackWhenIdle(t *testing.T) {
 	f, m := newFake()
 	f.state, f.conn, f.connectOK = "connected", "boxify-Home", true
 	var started atomic.Int32
-	s := &Setup{M: m, SSID: "boxify-setup", Password: "boxify-setup", Grace: time.Hour,
+	s := &Setup{M: m, ScanWait: time.Millisecond, SSID: "boxify-setup", Password: "boxify-setup", Grace: time.Hour,
 		Interval: 5 * time.Millisecond, RetryEvery: 60 * time.Millisecond, RetryTimeout: 50 * time.Millisecond,
 		OnStart: func() { started.Add(1) }}
 	ctx, cancel := context.WithCancel(context.Background())

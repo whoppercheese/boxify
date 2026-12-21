@@ -219,6 +219,21 @@ func (n *Notifier) Test(ctx context.Context) error {
 	return nil
 }
 
+// Rename moves the notification state of a renamed box.
+func (n *Notifier) Rename(old, name string) {
+	if n == nil {
+		return
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.load()
+	if st, ok := n.st[old]; ok {
+		delete(n.st, old)
+		n.st[name] = st
+		n.save()
+	}
+}
+
 // Pairing tells the admin that a box waits for approval. known is the box
 // with the same serial number, if any.
 func (n *Notifier) Pairing(ctx context.Context, hostname, code, known string) {

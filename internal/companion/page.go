@@ -38,7 +38,7 @@ var pageText = map[string]map[string]string{
 		"groups": "Sync groups", "groupsHelp": "Boxes of a group with sync on share their cards: a card taught on one box plays on all of them, a deleted card disappears everywhere (within a minute). Volume and other settings stay per box.",
 		"syncOn": "Keep cards in sync", "syncIsOn": "in sync", "syncIsOff": "not in sync", "members": "Boxes", "libCards": "Cards in the group",
 		"conflicts": "Different cards with the same ID – which one is right?", "takeTheirs": "take the one from %s", "keepGroup": "keep", "conflictLine": "%s: group has “%s”, %s has “%s”",
-		"trash": "Trash (30 days)", "deletedBy": "deleted on %s", "restoreCard": "restore", "group": "Group", "newGroup": "or new group", "move": "Move", "save": "Save",
+		"trash": "Trash (30 days)", "deletedBy": "deleted on %s", "restoreCard": "restore", "group": "Group", "newGroup": "or new group", "move": "Move", "save": "Save", "rename": "Rename", "nameNew": "Name (for a new box; “replaces” keeps the old name)",
 		"none2": "No boxes yet. A box with this server's address (More → Server in its web page) shows up here to be added.",
 	},
 	"de": {
@@ -69,7 +69,7 @@ var pageText = map[string]map[string]string{
 		"groups": "Sync-Gruppen", "groupsHelp": "Boxen einer Gruppe mit Abgleich teilen ihre Karten: Eine auf einer Box angelernte Karte spielt auf allen, eine gelöschte verschwindet überall (innerhalb einer Minute). Lautstärke und andere Einstellungen bleiben je Box.",
 		"syncOn": "Karten abgleichen", "syncIsOn": "abgeglichen", "syncIsOff": "nicht abgeglichen", "members": "Boxen", "libCards": "Karten in der Gruppe",
 		"conflicts": "Unterschiedliche Karten mit derselben Nummer – welche stimmt?", "takeTheirs": "die von %s nehmen", "keepGroup": "behalten", "conflictLine": "%s: Gruppe hat „%s“, %s hat „%s“",
-		"trash": "Papierkorb (30 Tage)", "deletedBy": "gelöscht auf %s", "restoreCard": "wiederherstellen", "group": "Gruppe", "newGroup": "oder neue Gruppe", "move": "Verschieben", "save": "Speichern",
+		"trash": "Papierkorb (30 Tage)", "deletedBy": "gelöscht auf %s", "restoreCard": "wiederherstellen", "group": "Gruppe", "newGroup": "oder neue Gruppe", "move": "Verschieben", "save": "Speichern", "rename": "Umbenennen", "nameNew": "Name (für eine neue Box; „ersetzt“ behält den alten Namen)",
 		"none2": "Noch keine Boxen. Eine Box mit der Adresse dieses Servers (Mehr → Server in ihrer Weboberfläche) erscheint hier zum Aufnehmen.",
 	},
 }
@@ -144,7 +144,7 @@ ul{margin:4px 0;padding-left:18px} details{margin-top:6px} a{color:#1a5fb4}
 <p class="muted">{{.Hostname}} · {{t "from"}} {{.Remote}} · {{.AgentVersion}} · {{ago .Created}}</p>
 <p class="muted">{{t "waitHelp"}}</p>
 <form class="row" method="post" action="/pair/{{.ID}}/approve">
-<label>{{t "name"}} <input name="name" value="{{if .KnownAs}}{{.KnownAs}}{{else}}{{.Hostname}}{{end}}" maxlength="63" pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,62}"></label>
+<label>{{t "nameNew"}} <input name="name" value="{{if .KnownAs}}{{.KnownAs}}{{else}}{{.Hostname}}{{end}}" maxlength="63" pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,62}"></label>
 <select name="replace"><option value="">{{t "addNew"}}</option>{{$known := .KnownAs}}{{range $boxes}}<option value="{{.Name}}"{{if eq .Name $known}} selected{{end}}>{{tf "replaces" .Name}}</option>{{end}}</select>
 <button type="submit">{{t "add"}}</button></form>
 <p class="muted">{{t "restoreHelp"}}</p>
@@ -176,6 +176,7 @@ ul{margin:4px 0;padding-left:18px} details{margin-top:6px} a{color:#1a5fb4}
 {{if .Spotify}}<p class="muted">✓ {{t "spotifyKept"}}</p>{{end}}
 <form class="row" method="post" action="/boxes/{{$name}}/remove"><label><input type="checkbox" name="confirm" value="yes" required> {{t "removeConfirm"}}</label><button type="submit">{{t "remove"}}</button></form>
 <p class="muted">{{t "removeHelp"}}</p>
+<form class="row" method="post" action="/boxes/{{$name}}/rename"><label>{{t "name"}} <input name="name" value="{{$name}}" maxlength="63" size="14" pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,62}"></label><button type="submit">{{t "rename"}}</button></form>
 <form class="row" method="post" action="/boxes/{{$name}}/group"><label>{{t "group"}} <select name="group">{{$cur := .Group}}{{range $.Groups}}<option{{if eq .Name $cur}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
 <label>{{t "newGroup"}} <input name="new" maxlength="63" size="12" pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,62}"></label><button type="submit">{{t "move"}}</button></form></details>
 </div>{{end}}

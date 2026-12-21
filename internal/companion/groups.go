@@ -408,3 +408,72 @@ func (r *Registry) SetGroup(name, group string) error {
 	r.boxes[i].Group = group
 	return r.saveLocked()
 }
+
+// Rename gives a box another name (its token stays valid).
+func (r *Registry) Rename(old, name string) error {
+	if !boxNameRE.MatchString(name) {
+		return errors.New("invalid name")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i := r.indexLocked(old)
+	if i < 0 {
+		return errNoBox
+	}
+	if r.indexLocked(name) >= 0 {
+		return errBoxExists
+	}
+	r.boxes[i].Name = name
+	return r.saveLocked()
+}
+
+// renameBox renames a box with its status, backups and Spotify login, and
+// in its group's library.
+func (s *Server) renameBox(w http.ResponseWriter, r *http.Request) {
+	old, name := r.PathValue("box"), r.FormValue("name")
+	e, ok := s.Registry.Get(old)
+	if !ok {
+		redirectMsg(w, r, "gone")
+		return
+	}
+	if name == old {
+		redirectMsg(w, r, "saved")
+		return
+	}
+	switch err := s.Registry.Rename(old, name); {
+	case errors.Is(err, errBoxExists):
+		redirectMsg(w, r, "exists")
+		return
+	case err != nil && err.Error() == "invalid name":
+		redirectMsg(w, r, "badname")
+		return
+	case err != nil:
+		redirectMsg(w, r, "error")
+		return
+	}
+	s.mu.Lock()
+	if _, err := os.Stat(s.boxDir(name)); err == nil { // left over from a removed box
+		os.Rename(s.boxDir(name), s.boxDir(name)+".old-"+s.now().UTC().Format("20060102T150405"))
+	}
+	if err := os.Rename(s.boxDir(old), s.boxDir(name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		s.log().Error("rename box data", "err", err)
+	}
+	g := groupOf(e)
+	lib := s.loadLibLocked(g)
+	if t, ok := lib.Members[old]; ok {
+		delete(lib.Members, old)
+		lib.Members[name] = t
+		for i := range lib.Conflicts {
+			if lib.Conflicts[i].Box == old {
+				lib.Conflicts[i].Box = name
+			}
+		}
+		s.saveLibLocked(g, lib)
+	}
+	s.mu.Unlock()
+	if s.Notify != nil {
+		s.Notify.Rename(old, name)
+	}
+	s.log().Info("box renamed", "from", old, "to", name)
+	redirectMsg(w, r, "saved")
+}

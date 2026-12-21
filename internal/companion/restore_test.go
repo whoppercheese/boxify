@@ -121,3 +121,20 @@ func TestSharedAccount(t *testing.T) {
 		}
 	}
 }
+
+func TestRenameBox(t *testing.T) {
+	s, ts := newServer(t)
+	defer ts.Close()
+	req, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/v1/spotify", strings.NewReader(state))
+	req.Header.Set("Authorization", "Bearer "+tok)
+	http.DefaultClient.Do(req)
+	if _, loc := form(t, ts.URL, "/boxes/kinderzimmer/rename", url.Values{"name": {"oma"}}, "same-origin"); loc != "/?msg=exists" {
+		t.Fatalf("taken: %s", loc)
+	}
+	if _, loc := form(t, ts.URL, "/boxes/kinderzimmer/rename", url.Values{"name": {"kueche"}}, "same-origin"); loc != "/?msg=saved" {
+		t.Fatalf("rename: %s", loc)
+	}
+	if n, _ := s.Registry.ByToken(tok); n != "kueche" || !s.hasSpotify("kueche") || s.hasSpotify("kinderzimmer") {
+		t.Fatalf("after rename: token→%q", n)
+	}
+}
