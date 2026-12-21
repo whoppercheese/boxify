@@ -9,6 +9,7 @@ test:
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/boxify-agent ./cmd/boxify-agent
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/boxify-companion ./cmd/boxify-companion
 
 build-arm64:
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/boxify-agent-linux-arm64 ./cmd/boxify-agent

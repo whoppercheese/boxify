@@ -19,6 +19,8 @@ Boxes like the Phoniebox work, but Spotify support tends to break: several login
 
 See [docs/INSTALL.md](docs/INSTALL.md).
 
+Optional for homelabs: a small [companion server](docs/COMPANION.md) (Docker) that shows the status of your boxes and keeps backups of their cards.
+
 ## What you need
 
 A Raspberry Pi (3B or newer, or Zero 2 W), a DAC or amplifier and a speaker, a USB RFID reader, RFID cards, a decent power supply, and a Spotify Premium account. Details and options: [docs/HARDWARE.md](docs/HARDWARE.md).
