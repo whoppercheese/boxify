@@ -13,6 +13,7 @@
 //	BOXIFY_WEBHOOK_URL  optional: JSON POST on problems (Home Assistant, Node-RED, …)
 //	BOXIFY_PAGE_URL   optional: link to the status page in notifications
 //	BOXIFY_LANG       language of notifications: de or en (default en)
+//	TZ                time zone for the status page, e.g. Europe/Berlin (default UTC)
 //	BOXIFY_MDNS       announce the server in the home network so boxes find
 //	                  it (default on; "off" to disable; Docker: network_mode host)
 //	BOXIFY_URL        optional: address boxes should use (announced via mDNS;
@@ -32,6 +33,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata" // TZ works in the distroless image (no zoneinfo there)
 
 	"github.com/whoppercheese/boxify/internal/companion"
 	"github.com/whoppercheese/boxify/internal/mdns"
