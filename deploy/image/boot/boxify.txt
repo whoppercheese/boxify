@@ -25,6 +25,11 @@ setup_password=boxify-setup
 # no: only for development.
 read_only=yes
 
+# boxify server (companion): in the home network the box finds it by itself.
+# Only for a server in another network: its address, e.g.
+# http://homeserver.example:8090 – then approve the box on its status page.
+#server=
+
 # For developers: SSH login with this public key (one line, e.g.
 # "ssh-ed25519 AAAA… me@laptop"); key login only, no password. The user is
 # created if needed; read on every start, so it can be added later too.

@@ -27,6 +27,7 @@ if [ -z "$NAME" ] && [ "$(hostname)" = raspberrypi ]; then NAME=boxify; fi
 AUDIO="$(get audio)"; AUDIO="${AUDIO:-hifiberry-dac}"
 SETUP_PASSWORD="$(get setup_password)"; SETUP_PASSWORD="${SETUP_PASSWORD:-boxify-setup}"
 READ_ONLY="$(get read_only)"; READ_ONLY="${READ_ONLY:-yes}"
+SERVER="$(get server)"
 
 # cloud-init (Raspberry Pi Imager settings) may still install packages:
 # don't reboot in the middle of that.
@@ -75,6 +76,20 @@ fi
 # 4. audio, agent config
 MODE=firstboot BOX_NAME="$(hostname)" AUDIO="$AUDIO" SETUP_PASSWORD="$SETUP_PASSWORD" \
   /usr/lib/boxify/provision.sh || echo "WARNING: provision failed (exit $?)"
+
+# 4b. companion server in another network (in the home network the box
+# finds it by itself)
+if [ -n "$SERVER" ]; then
+  if [[ "$SERVER" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$ ]] && [ ! -e /data/boxify/companion.json ]; then
+    install -d -m 755 /data/boxify
+    umask 077
+    printf '{"url": "%s"}\n' "${SERVER%/}" > /data/boxify/companion.json
+    umask 022
+    echo "companion server: ${SERVER%/}"
+  else
+    echo "WARNING: server '$SERVER' ignored (want http://name:port, or already set)"
+  fi
+fi
 
 # 5. done with cloud-init; read-only system from the next start
 touch /etc/cloud/cloud-init.disabled 2>/dev/null || true
