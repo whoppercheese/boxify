@@ -34,7 +34,7 @@ const I18N = {
     wifiSaved: "Saved", wifiConnecting: "Saved. The box now connects to the new WLAN – this page will lose the connection. If it fails, the setup WLAN comes back in about a minute.",
     wifiBefore: "Remember for afterwards: once the box is in your WLAN, this page closes by itself. Then connect your phone to your WLAN again and open",
     wifiNext: "Next: connect your phone to {n} again and open {u} (if that doesn't open: look for the device “boxify” in your router's device list).",
-    wifiDeleteConfirm: "Forget WLAN {n}?", setupBanner: "Setup mode – add a WLAN", wifiChoose: "— choose —",
+    wifiDeleteConfirm: "Forget WLAN {n}?", setupBanner: "Setup mode – add a WLAN", wifiChoose: "— choose —", wifiSearching: "searching …", wifiNoneFound: "no networks found – type the name below",
     wifiSetupWhy: "The box can't find any of its saved WLANs, so it opened its own WLAN “{n}”. Add the WLAN available here.",
     wifiSavedInRange: "in range – password changed?", wifiSavedAway: "not in range", wifiInUse: "in use",
     wifiOpen: "open", wifiKnownHint: "This WLAN is already saved. Saving replaces its password.", wifiUpdate: "Update password",
@@ -91,7 +91,7 @@ const I18N = {
     wifiSaved: "Gespeichert", wifiConnecting: "Gespeichert. Die Box verbindet sich jetzt mit dem neuen WLAN – diese Seite verliert die Verbindung. Klappt es nicht, ist das Einrichtungs-WLAN nach etwa einer Minute wieder da.",
     wifiBefore: "Merk dir für danach: Sobald die Box in deinem WLAN ist, schließt sich diese Seite von selbst. Dann Handy wieder mit deinem WLAN verbinden und öffnen:",
     wifiNext: "Danach: Handy wieder mit {n} verbinden und {u} öffnen (klappt das nicht: Gerät „boxify“ in der Geräteliste deines Routers suchen).",
-    wifiDeleteConfirm: "WLAN {n} vergessen?", setupBanner: "Einrichtungsmodus – WLAN hinzufügen", wifiChoose: "— auswählen —",
+    wifiDeleteConfirm: "WLAN {n} vergessen?", setupBanner: "Einrichtungsmodus – WLAN hinzufügen", wifiChoose: "— auswählen —", wifiSearching: "suche …", wifiNoneFound: "keine Netze gefunden – Namen unten eintippen",
     wifiSetupWhy: "Die Box findet keins ihrer gespeicherten WLANs und hat deshalb ein eigenes WLAN „{n}“ geöffnet. Trag hier das WLAN ein, das es hier gibt.",
     wifiSavedInRange: "in Reichweite – Passwort geändert?", wifiSavedAway: "nicht in Reichweite", wifiInUse: "verbunden",
     wifiOpen: "offen", wifiKnownHint: "Dieses WLAN ist schon gespeichert. Speichern ersetzt das Passwort.", wifiUpdate: "Passwort aktualisieren",
@@ -512,8 +512,9 @@ $("#wifi-open-setup").addEventListener("click", async () => {
     wifiNoteUntil = Date.now() + 30000;
   } catch (e) { toast(t("errorPrefix") + e.message); }
 });
-async function scanWifi() {
+async function scanWifi(again) {
   const sel = $("#wifi-ssid-select");
+  if (sel.options.length <= 1) sel.replaceChildren(el("option", { value: "" }, t("wifiSearching")));
   try {
     const r = await api("GET", "/wifi/scan");
     r.networks = r.networks || [];
@@ -523,11 +524,12 @@ async function scanWifi() {
         if (wifiSeen.has(d.dataset.ssid) && d.textContent !== t("wifiInUse")) d.textContent = t("wifiSavedInRange");
       });
     }
-    sel.replaceChildren(el("option", { value: "" }, t("wifiChoose")),
+    if (!r.networks.length && !again) { setTimeout(() => scanWifi(true), 3000); return; } // radio may still be busy
+    sel.replaceChildren(el("option", { value: "" }, t(r.networks.length ? "wifiChoose" : "wifiNoneFound")),
       r.networks.map(n => el("option", { value: n.ssid }, n.ssid + "  (" + n.signal + "%" + (n.security ? "" : ", " + t("wifiOpen")) + ")")));
-  } catch (e) { /* scanning may fail while the hotspot is open */ }
+  } catch (e) { sel.replaceChildren(el("option", { value: "" }, t("wifiNoneFound"))); }
 }
-$("#wifi-rescan").addEventListener("click", scanWifi);
+$("#wifi-rescan").addEventListener("click", () => scanWifi());
 $("#wifi-ssid-select").addEventListener("change", e => { if (e.target.value) { $("#wifi-ssid").value = e.target.value; updateKnownHint(); } });
 $("#wifi-form").addEventListener("submit", async ev => {
   ev.preventDefault();

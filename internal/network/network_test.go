@@ -265,3 +265,10 @@ func TestSavedEmptyIsNotNil(t *testing.T) {
 		t.Fatalf("want empty non-nil list (JSON []), got %#v, %v", list, err)
 	}
 }
+
+func TestMergeVisible(t *testing.T) {
+	got := MergeVisible([]Visible{{SSID: "Home", Signal: 40}, {SSID: "Cafe", Signal: 55}}, []Visible{{SSID: "Home", Signal: 70}, {SSID: ""}}, nil)
+	if len(got) != 2 || got[0].SSID != "Home" || got[0].Signal != 70 || got[1].SSID != "Cafe" {
+		t.Fatalf("%+v", got)
+	}
+}

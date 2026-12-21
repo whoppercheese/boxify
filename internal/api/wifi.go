@@ -46,12 +46,18 @@ func (s *Server) wifiScan(w http.ResponseWriter, r *http.Request) {
 	if !s.wifiAvailable(w) {
 		return
 	}
-	list, err := s.Setup.M.Scan(r.Context())
-	if s.Setup.Active() && (err != nil || len(list) == 0) {
-		// the access point finds nothing: show what was around before it opened
-		writeJSON(w, http.StatusOK, map[string]any{"networks": s.Setup.Seen(), "cached": true})
+	if s.Setup.Active() {
+		// The access point sees little or nothing: show what was around before
+		// it opened, plus whatever a short live scan finds.
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		live, err := s.Setup.M.Scan(ctx)
+		cancel()
+		list := network.MergeVisible(s.Setup.Seen(), live)
+		s.log().Info("setup mode: WLAN list", "networks", len(list), "before_hotspot", len(s.Setup.Seen()), "live", len(live), "err", err)
+		writeJSON(w, http.StatusOK, map[string]any{"networks": list, "cached": true})
 		return
 	}
+	list, err := s.Setup.M.Scan(r.Context())
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err)
 		return
