@@ -42,7 +42,7 @@ func TestRestoreAfterReflash(t *testing.T) {
 	resp, _ := http.Get(ts.URL + "/")
 	page, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if strings.Contains(string(page), "c2VjcmV0") || !strings.Contains(string(page), "Spotify login kept") {
+	if strings.Contains(string(page), "c2VjcmV0") || !strings.Contains(string(page), "kept, last update") {
 		t.Fatal("page shows the login or not the hint")
 	}
 	if resp, _ := http.Get(ts.URL + "/boxes/kueche/backups/spotify.json"); resp.StatusCode != 404 {
