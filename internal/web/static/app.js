@@ -141,7 +141,7 @@ async function api(method, path, body, raw) {
   if (res.status === 401) { await askPin(); return api(method, path, body, raw); }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  if (!res.ok) { const e = new Error(data.error || res.statusText); e.status = res.status; throw e; }
   return data;
 }
 function askPin() {
@@ -503,8 +503,16 @@ $("#wifi-form").addEventListener("submit", async ev => {
   ev.preventDefault();
   const f = ev.target;
   const ssid = f.ssid.value.trim();
+  const inSetup = wifiSetup;
   try {
-    const r = await api("POST", "/wifi", { ssid: f.ssid.value.trim(), password: f.password.value });
+    let r;
+    try { r = await api("POST", "/wifi", { ssid: f.ssid.value.trim(), password: f.password.value }); }
+    catch (e) {
+      // In setup mode the box leaves its own WLAN right after saving; a lost
+      // connection then means "switching", not an error.
+      if (!inSetup || e.status) throw e;
+      r = { connecting: true };
+    }
     f.reset(); updateKnownHint();
     if (r.connecting) {
       $("#wifi-status").replaceChildren(el("p", { class: "hint" }, t("wifiConnecting")), el("p", { class: "hint" }, t("wifiNext", { n: ssid, u: localURL() })));

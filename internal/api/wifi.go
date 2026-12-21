@@ -78,8 +78,10 @@ func (s *Server) wifiAdd(w http.ResponseWriter, r *http.Request) {
 	if s.Setup.Active() {
 		// Leave the hotspot and try the new network (the phone loses the
 		// connection to the box now; the box reopens the hotspot if it fails).
+		// Wait a moment so this answer still reaches the phone; otherwise it
+		// sees a broken connection and shows an error although all went well.
 		connecting = true
-		go s.Setup.Retry(context.Background(), 45*time.Second)
+		time.AfterFunc(s.leaveDelay(), func() { s.Setup.Retry(context.Background(), 45*time.Second) })
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"saved": true, "connecting": connecting})
 }
@@ -157,4 +159,12 @@ func (s *Server) logProbe(host, path string) {
 	}
 	s.probeSeen[host] = time.Now()
 	s.log().Info("setup mode: request for other host, showing setup page", "host", host, "path", path)
+}
+
+// leaveDelay is how long the hotspot stays up after a network was added in setup mode.
+func (s *Server) leaveDelay() time.Duration {
+	if s.LeaveDelay > 0 {
+		return s.LeaveDelay
+	}
+	return 2 * time.Second
 }
