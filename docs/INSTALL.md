@@ -60,6 +60,19 @@ Put a card on the box. The web UI shows "New card detected" → **Assign** → s
 
 Coming from a Phoniebox? See [DEVELOPMENT.md](DEVELOPMENT.md#importing-from-a-phoniebox) or use **More → Import from Phoniebox**.
 
+## With a boxify server (optional)
+
+With a [companion server](COMPANION.md) in the home network the box finds it
+by itself and asks to be added: approve it on the server's status page (the
+box shows the same 4-digit code under **More → Server**). For a server in
+another network put its address into `server=` in `boxify.txt`.
+
+**Setting up a box again** (new SD card, same Pi): flash, start, set up the
+WLAN as above – the server recognises the box, sends a notification, and
+after one click on *Add* (preselected: *replaces <name>*) the box has its
+cards, settings and – if *Keep the Spotify login on the server* was on – its
+Spotify login back. No pairing with Spotify needed.
+
 ## WLAN away from home
 
 Add more networks (grandparents, your phone's hotspot) under **More → WLAN** while at home.
