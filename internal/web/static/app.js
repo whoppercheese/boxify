@@ -50,6 +50,7 @@ const I18N = {
     companionKeepSpotify: "Keep the Spotify login on the server",
     companionKeepSpotifyHelp: "A box that is set up again (new SD card) then gets it back and does not need to be paired again. Revoke: Spotify account → Apps / devices.",
     companionSpotifyKept: "Kept on the server: {t}.", companionRestored: "Restored from the server: {t}.",
+    companionSync: "Cards are kept in sync with the other boxes of group “{g}” (last: {t}).",
     companionTokenHelp: "Only needed for servers without approval. Usually leave empty.",
     wifiSetupOpenTitle: "Set up the box somewhere else", wifiSetupOpen: "Open setup WLAN now",
     wifiSetupOpenHint: "The box leaves this WLAN and opens “{n}” (password: the one in the box's settings, default boxify-setup). If nobody uses the setup page for 3 minutes, it returns to its saved WLANs.",
@@ -106,6 +107,7 @@ const I18N = {
     companionKeepSpotify: "Spotify-Anmeldung auf dem Server sichern",
     companionKeepSpotifyHelp: "Eine neu aufgesetzte Box (neue SD-Karte) bekommt sie dann zurück und muss nicht neu gekoppelt werden. Widerrufen: Spotify-Konto → Apps/Geräte.",
     companionSpotifyKept: "Auf dem Server gesichert: {t}.", companionRestored: "Vom Server wiederhergestellt: {t}.",
+    companionSync: "Karten werden mit den anderen Boxen der Gruppe „{g}“ abgeglichen (zuletzt: {t}).",
     companionTokenHelp: "Nur für Server ohne Freigabe nötig. Normalerweise leer lassen.",
     wifiSetupOpenTitle: "Box woanders einrichten", wifiSetupOpen: "Einrichtungs-WLAN jetzt öffnen",
     wifiSetupOpenHint: "Die Box verlässt dieses WLAN und öffnet „{n}“ (Passwort wie in den Box-Einstellungen, Standard boxify-setup). Benutzt 3 Minuten lang niemand die Einrichtungsseite, kehrt sie zu ihren gespeicherten WLANs zurück.",
@@ -615,6 +617,7 @@ async function loadCompanion() {
   else if (clock(st.last_contact)) box.replaceChildren(el("p", {}, t("companionOK", { t: clock(st.last_contact) })),
     clock(st.last_backup) ? el("p", { class: "muted" }, t("companionBackup", { t: clock(st.last_backup) })) : null);
   else box.replaceChildren(el("p", { class: "muted" }, t("companionWait")));
+  if (st.sync) box.append(el("p", { class: "muted" }, t("companionSync", { g: st.sync_group || "", t: clock(st.last_sync) || "–" })));
   if (clock(st.restored)) box.append(el("p", { class: "muted" }, t("companionRestored", { t: clock(st.restored) })));
   loadCompanion.url = c.url;
   $("#companion-spotify-row").hidden = !(c.token_set && st.spotify_supported);

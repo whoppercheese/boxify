@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/whoppercheese/boxify/internal/store"
 )
 
 // Client runs in the box-agent: it sends a heartbeat every Interval and a
@@ -32,13 +34,16 @@ type Client struct {
 	// not supported on this box.
 	SpotifyState func() []byte
 	// Restore applies what the server sent back after reflashing.
-	Restore  func(ctx context.Context, r Restore) error
-	Collect  func(ctx context.Context) Heartbeat
-	Backup   func() any // cards and settings (store export)
-	HTTP     *http.Client
-	Log      *slog.Logger
-	Interval time.Duration // default 5 min
-	Wake     chan struct{} // optional: send now (after settings changed)
+	Restore func(ctx context.Context, r Restore) error
+	// Cards and ApplyCards: the box's cards for a sync group (nil: no sync).
+	Cards      func() store.SyncState
+	ApplyCards func(store.SyncState) (int, error)
+	Collect    func(ctx context.Context) Heartbeat
+	Backup     func() any // cards and settings (store export)
+	HTTP       *http.Client
+	Log        *slog.Logger
+	Interval   time.Duration // default 5 min
+	Wake       chan struct{} // optional: send now (after settings changed)
 
 	mu         sync.Mutex
 	lastOK     time.Time
@@ -51,6 +56,10 @@ type Client struct {
 	spotifyOK  time.Time
 	spotifyDel bool // deletion on the server done (option off)
 	restored   time.Time
+	lastHB     time.Time
+	syncOn     bool
+	syncGroup  string
+	lastSync   time.Time
 }
 
 type pairState struct {
@@ -76,6 +85,10 @@ type Status struct {
 	KeepSpotify      bool      `json:"keep_spotify"`
 	SpotifyKept      time.Time `json:"spotify_kept,omitempty"`
 	Restored         time.Time `json:"restored,omitempty"`
+	// Cards kept in sync with the box's group on the server.
+	Sync      bool      `json:"sync"`
+	SyncGroup string    `json:"sync_group,omitempty"`
+	LastSync  time.Time `json:"last_sync,omitempty"`
 }
 
 func (c *Client) Status() Status {
@@ -92,6 +105,7 @@ func (c *Client) Status() Status {
 	st.LastSearch = c.searched
 	st.SpotifySupported, st.KeepSpotify, st.SpotifyKept = c.SpotifyState != nil, set.KeepSpotify, c.spotifyOK
 	st.Restored = c.restored
+	st.Sync, st.SyncGroup, st.LastSync = c.syncOn && set.Enabled(), c.syncGroup, c.lastSync
 	return st
 }
 
@@ -113,6 +127,8 @@ func (c *Client) next() time.Duration {
 		return 10 * time.Second // waiting for approval: ask often
 	case s.URL == "" && !s.Off && c.Discover != nil:
 		return 2 * time.Minute // looking for a server
+	case c.syncOn && s.Enabled():
+		return time.Minute // cards in sync
 	}
 	return c.interval()
 }
@@ -168,9 +184,23 @@ func (c *Client) Once(ctx context.Context) {
 	if s.RestorePending {
 		s = c.restore(ctx, s)
 	}
-	hb := c.Collect(ctx)
-	hb.Serial = c.Serial
-	_, err := c.send(ctx, s, http.MethodPost, "/api/v1/heartbeat", hb, nil)
+	c.mu.Lock()
+	due := !c.syncOn || time.Since(c.lastHB) >= c.interval()-5*time.Second
+	c.mu.Unlock()
+	var err error
+	if due {
+		hb := c.Collect(ctx)
+		hb.Serial = c.Serial
+		var res HeartbeatResponse
+		if _, err = c.send(ctx, s, http.MethodPost, "/api/v1/heartbeat", hb, &res); err == nil {
+			c.mu.Lock()
+			if res.Sync != c.syncOn {
+				c.log().Info("companion: cards in sync with the group", "sync", res.Sync)
+			}
+			c.lastHB, c.syncOn = time.Now(), res.Sync
+			c.mu.Unlock()
+		}
+	}
 	if err == nil && c.Backup != nil {
 		b, _ := json.Marshal(c.Backup())
 		sum := sha256.Sum256(b)
@@ -188,6 +218,9 @@ func (c *Client) Once(ctx context.Context) {
 	}
 	if err == nil {
 		err = c.syncSpotify(ctx, s)
+	}
+	if err == nil {
+		err = c.syncCards(ctx, s)
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -275,6 +308,38 @@ func (c *Client) syncSpotify(ctx context.Context, s Settings) error {
 	c.spotifySum, c.spotifyOK, c.spotifyDel = sum, time.Now(), false
 	c.mu.Unlock()
 	c.log().Info("companion: spotify login kept on the server")
+	return nil
+}
+
+// syncCards sends the box's cards to its group and takes over the group's
+// library.
+func (c *Client) syncCards(ctx context.Context, s Settings) error {
+	c.mu.Lock()
+	on := c.syncOn
+	c.mu.Unlock()
+	if !on || c.Cards == nil || c.ApplyCards == nil {
+		return nil
+	}
+	var res SyncResponse
+	if _, err := c.send(ctx, s, http.MethodPost, "/api/v1/sync", c.Cards(), &res); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	c.syncOn, c.syncGroup = res.Sync, res.Group
+	c.mu.Unlock()
+	if !res.Sync || res.Library == nil {
+		return nil
+	}
+	n, err := c.ApplyCards(*res.Library)
+	if err != nil {
+		return fmt.Errorf("sync: %w", err)
+	}
+	if n > 0 {
+		c.log().Info("companion: cards taken over from the group", "group", res.Group, "changed", n)
+	}
+	c.mu.Lock()
+	c.lastSync = time.Now()
+	c.mu.Unlock()
 	return nil
 }
 
@@ -415,7 +480,7 @@ func (c *Client) send(ctx context.Context, s Settings, method, path string, body
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
 		return resp.StatusCode, fmt.Errorf("%s %s: %s %s", method, path, resp.Status, bytes.TrimSpace(msg))
 	}
-	if out != nil {
+	if out != nil && resp.StatusCode != http.StatusNoContent {
 		if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out); err != nil {
 			return resp.StatusCode, fmt.Errorf("%s %s: %w", method, path, err)
 		}

@@ -39,8 +39,18 @@ type Card struct {
 	Command string `json:"command,omitempty"`
 	// Argument for vol_set (percent).
 	Arg int `json:"arg,omitempty"`
-	// Set when Spotify could not play this card's content.
+	// Set when Spotify could not play this card's content (per box, not
+	// synced).
 	Broken bool `json:"broken,omitempty"`
+	// Last change (set by the store); decides between boxes in a sync group.
+	Updated time.Time `json:"updated,omitzero"`
+}
+
+// SameContent reports whether two cards play the same (ignoring the change
+// time and the per-box broken flag).
+func (c Card) SameContent(o Card) bool {
+	c.Updated, o.Updated, c.Broken, o.Broken = time.Time{}, time.Time{}, false, false
+	return c == o
 }
 
 func (c Card) Validate() error {
@@ -121,12 +131,28 @@ type data struct {
 	Settings Settings                  `json:"settings"`
 	Cards    map[string]Card           `json:"cards"`
 	Resume   map[string]ResumePosition `json:"resume"`
+	// Deleted cards and when (so a box that was off cannot bring them back
+	// in a sync group). Kept for a year.
+	Deleted map[string]time.Time `json:"deleted,omitempty"`
 }
+
+const tombstoneAge = 365 * 24 * time.Hour
 
 type Store struct {
 	mu   sync.Mutex
 	path string
 	d    data
+	// Now is the clock (tests).
+	Now func() time.Time
+	// OnChange is called after cards changed (sync sends them right away).
+	OnChange func()
+}
+
+func (s *Store) now() time.Time {
+	if s.Now != nil {
+		return s.Now().UTC()
+	}
+	return time.Now().UTC()
 }
 
 // Open loads the store from dir, or starts with defaults if there is no file.
@@ -141,6 +167,7 @@ func Open(dir string) (*Store, error) {
 			Settings: DefaultSettings(),
 			Cards:    map[string]Card{},
 			Resume:   map[string]ResumePosition{},
+			Deleted:  map[string]time.Time{},
 		},
 	}
 	b, err := os.ReadFile(s.path)
@@ -158,6 +185,9 @@ func Open(dir string) (*Store, error) {
 	}
 	if s.d.Resume == nil {
 		s.d.Resume = map[string]ResumePosition{}
+	}
+	if s.d.Deleted == nil {
+		s.d.Deleted = map[string]time.Time{}
 	}
 	return s, nil
 }
@@ -242,8 +272,27 @@ func (s *Store) PutCard(c Card) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	c.Updated = s.now()
+	if old, ok := s.d.Cards[c.ID]; ok {
+		c.Broken = old.Broken && old.SameContent(c)
+		if !c.Updated.After(old.Updated) { // clock went backwards: still newer
+			c.Updated = old.Updated.Add(time.Millisecond)
+		}
+	}
 	s.d.Cards[c.ID] = c
-	return s.saveLocked()
+	delete(s.d.Deleted, c.ID)
+	return s.changedLocked()
+}
+
+// changedLocked saves and tells the sync about a change made on this box.
+func (s *Store) changedLocked() error {
+	if err := s.saveLocked(); err != nil {
+		return err
+	}
+	if s.OnChange != nil {
+		s.OnChange() // must not block
+	}
+	return nil
 }
 
 func (s *Store) DeleteCard(id string) error {
@@ -254,7 +303,8 @@ func (s *Store) DeleteCard(id string) error {
 	}
 	delete(s.d.Cards, id)
 	delete(s.d.Resume, id)
-	return s.saveLocked()
+	s.d.Deleted[id] = s.now()
+	return s.changedLocked()
 }
 
 // MarkBroken sets or clears the broken flag of a card (no error if the card is gone).
@@ -321,15 +371,101 @@ func (s *Store) Import(e Export, replace bool) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	now := s.now()
 	if replace {
+		keep := map[string]bool{}
+		for _, c := range e.Cards {
+			keep[c.ID] = true
+		}
+		for id := range s.d.Cards {
+			if !keep[id] {
+				s.d.Deleted[id] = now
+			}
+		}
 		s.d.Cards = map[string]Card{}
 		s.d.Resume = map[string]ResumePosition{}
 	}
 	for _, c := range e.Cards {
+		if c.Updated.IsZero() {
+			c.Updated = now
+		}
 		s.d.Cards[c.ID] = c
+		delete(s.d.Deleted, c.ID)
 	}
 	if e.Settings != nil {
 		s.d.Settings = *e.Settings
 	}
-	return s.saveLocked()
+	return s.changedLocked()
+}
+
+// SyncState is what a box sends to its sync group: all cards with their
+// change time and the deleted ones.
+type SyncState struct {
+	Cards   []Card               `json:"cards"`
+	Deleted map[string]time.Time `json:"deleted"`
+}
+
+func (s *Store) SyncState() SyncState {
+	cards := s.Cards()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	del := make(map[string]time.Time, len(s.d.Deleted))
+	for id, t := range s.d.Deleted {
+		del[id] = t
+	}
+	return SyncState{Cards: cards, Deleted: del}
+}
+
+// ApplySync takes over the group's library: newer cards are added or
+// replace older ones, cards deleted after their last change here are
+// removed. Returns how many cards changed. The broken flag stays per box.
+func (s *Store) ApplySync(lib SyncState) (int, error) {
+	for _, c := range lib.Cards {
+		if err := c.Validate(); err != nil {
+			return 0, fmt.Errorf("card %s: %w", c.ID, err)
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	changed := 0
+	for _, c := range lib.Cards {
+		old, ok := s.d.Cards[c.ID]
+		if ok && !c.Updated.After(old.Updated) {
+			continue
+		}
+		if d, gone := s.d.Deleted[c.ID]; gone && !c.Updated.After(d) {
+			continue
+		}
+		if ok && old.SameContent(c) {
+			c.Broken = old.Broken
+		} else {
+			c.Broken = false
+			delete(s.d.Resume, c.ID)
+		}
+		s.d.Cards[c.ID] = c
+		delete(s.d.Deleted, c.ID)
+		changed++
+	}
+	for id, t := range lib.Deleted {
+		if old, ok := s.d.Cards[id]; ok && !old.Updated.After(t) {
+			delete(s.d.Cards, id)
+			delete(s.d.Resume, id)
+			changed++
+		}
+		if t.After(s.d.Deleted[id]) {
+			if _, ok := s.d.Cards[id]; !ok {
+				s.d.Deleted[id] = t
+			}
+		}
+	}
+	cut := s.now().Add(-tombstoneAge)
+	for id, t := range s.d.Deleted {
+		if t.Before(cut) {
+			delete(s.d.Deleted, id)
+		}
+	}
+	if changed == 0 {
+		return 0, nil
+	}
+	return changed, s.saveLocked()
 }

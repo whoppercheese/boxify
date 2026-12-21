@@ -34,6 +34,11 @@ var pageText = map[string]map[string]string{
 		"m.exists": "A box with this name exists – choose another name or “replaces”.", "m.badname": "Name: letters, digits and - only (max. 63).",
 		"m.gone": "This request is no longer there (expired or the box asked again).", "m.removed": "Box removed.",
 		"m.confirm": "Tick the box to confirm.", "m.error": "That did not work, see the server log.",
+		"m.saved": "Saved.", "m.restored": "Card restored – every box of the group gets it within a minute.",
+		"groups": "Sync groups", "groupsHelp": "Boxes of a group with sync on share their cards: a card taught on one box plays on all of them, a deleted card disappears everywhere (within a minute). Volume and other settings stay per box.",
+		"syncOn": "Keep cards in sync", "syncIsOn": "in sync", "syncIsOff": "not in sync", "members": "Boxes", "libCards": "Cards in the group",
+		"conflicts": "Different cards with the same ID – which one is right?", "takeTheirs": "take the one from %s", "keepGroup": "keep", "conflictLine": "%s: group has “%s”, %s has “%s”",
+		"trash": "Trash (30 days)", "deletedBy": "deleted on %s", "restoreCard": "restore", "group": "Group", "newGroup": "or new group", "move": "Move", "save": "Save",
 		"none2": "No boxes yet. A box with this server's address (More → Server in its web page) shows up here to be added.",
 	},
 	"de": {
@@ -60,6 +65,11 @@ var pageText = map[string]map[string]string{
 		"m.exists": "Diesen Namen gibt es schon – anderen Namen wählen oder „ersetzt“.", "m.badname": "Name: nur Buchstaben, Ziffern und - (max. 63).",
 		"m.gone": "Diese Anfrage gibt es nicht mehr (abgelaufen oder die Box hat neu gefragt).", "m.removed": "Box entfernt.",
 		"m.confirm": "Zum Bestätigen das Häkchen setzen.", "m.error": "Das hat nicht geklappt, siehe Server-Log.",
+		"m.saved": "Gespeichert.", "m.restored": "Karte wiederhergestellt – alle Boxen der Gruppe bekommen sie innerhalb einer Minute.",
+		"groups": "Sync-Gruppen", "groupsHelp": "Boxen einer Gruppe mit Abgleich teilen ihre Karten: Eine auf einer Box angelernte Karte spielt auf allen, eine gelöschte verschwindet überall (innerhalb einer Minute). Lautstärke und andere Einstellungen bleiben je Box.",
+		"syncOn": "Karten abgleichen", "syncIsOn": "abgeglichen", "syncIsOff": "nicht abgeglichen", "members": "Boxen", "libCards": "Karten in der Gruppe",
+		"conflicts": "Unterschiedliche Karten mit derselben Nummer – welche stimmt?", "takeTheirs": "die von %s nehmen", "keepGroup": "behalten", "conflictLine": "%s: Gruppe hat „%s“, %s hat „%s“",
+		"trash": "Papierkorb (30 Tage)", "deletedBy": "gelöscht auf %s", "restoreCard": "wiederherstellen", "group": "Gruppe", "newGroup": "oder neue Gruppe", "move": "Verschieben", "save": "Speichern",
 		"none2": "Noch keine Boxen. Eine Box mit der Adresse dieses Servers (Mehr → Server in ihrer Weboberfläche) erscheint hier zum Aufnehmen.",
 	},
 }
@@ -150,6 +160,7 @@ ul{margin:4px 0;padding-left:18px} details{margin-top:6px} a{color:#1a5fb4}
 <dt>{{t "spotify"}}</dt><dd>{{if .Record.SpotifyLoggedIn}}{{t "yes"}}{{if .Record.SpotifyUser}} ({{.Record.SpotifyUser}}){{end}}{{else}}{{t "no"}}{{end}}</dd>
 {{if .Record.Playing}}<dt>{{t "playing"}}</dt><dd>{{.Record.Track}}</dd>{{end}}
 <dt>{{t "cards"}}</dt><dd>{{.Record.Cards}}</dd>
+<dt>{{t "group"}}</dt><dd>{{.Group}}</dd>
 {{if .Record.WLAN}}<dt>{{t "wlan"}}</dt><dd>{{.Record.WLAN}}</dd>{{end}}
 {{if .Record.TempC}}<dt>{{t "temp"}}</dt><dd>{{printf "%.0f" .Record.TempC}} °C</dd>{{end}}
 <dt>{{t "uptime"}}</dt><dd>{{uptime .Record.UptimeSeconds}}</dd>
@@ -164,8 +175,21 @@ ul{margin:4px 0;padding-left:18px} details{margin-top:6px} a{color:#1a5fb4}
 {{if .Serial}}<p class="muted">{{t "serial"}}: {{.Serial}}</p>{{end}}
 {{if .Spotify}}<p class="muted">✓ {{t "spotifyKept"}}</p>{{end}}
 <form class="row" method="post" action="/boxes/{{$name}}/remove"><label><input type="checkbox" name="confirm" value="yes" required> {{t "removeConfirm"}}</label><button type="submit">{{t "remove"}}</button></form>
-<p class="muted">{{t "removeHelp"}}</p></details>
+<p class="muted">{{t "removeHelp"}}</p>
+<form class="row" method="post" action="/boxes/{{$name}}/group"><label>{{t "group"}} <select name="group">{{$cur := .Group}}{{range $.Groups}}<option{{if eq .Name $cur}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+<label>{{t "newGroup"}} <input name="new" maxlength="63" size="12" pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,62}"></label><button type="submit">{{t "move"}}</button></form></details>
 </div>{{end}}
+<div class="box"><h2>{{t "groups"}}</h2><p class="muted">{{t "groupsHelp"}}</p>
+{{range .Groups}}{{$g := .Name}}<h3>{{.Name}} – {{if .Sync}}{{t "syncIsOn"}}{{else}}{{t "syncIsOff"}}{{end}}</h3>
+<p class="muted">{{t "members"}}: {{range $i, $b := .Boxes}}{{if $i}}, {{end}}{{$b}}{{else}}–{{end}}{{if .Sync}} · {{t "libCards"}}: {{.Cards}}{{end}}</p>
+<form class="row" method="post" action="/groups/{{.Name}}/sync"><label><input type="checkbox" name="sync" value="on"{{if .Sync}} checked{{end}}> {{t "syncOn"}}</label><button type="submit">{{t "save"}}</button></form>
+{{if .Conflicts}}<div class="prob"><p>{{t "conflicts"}}</p>{{range .Conflicts}}
+<form class="row" method="post" action="/groups/{{$g}}/conflict"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="box" value="{{.Box}}">
+<span>{{tf "conflictLine" .ID .Group .Box .Theirs}}</span>
+<button type="submit" name="take" value="theirs">{{tf "takeTheirs" .Box}}</button><button type="submit" name="take" value="ours">{{t "keepGroup"}}</button></form>{{end}}</div>{{end}}
+{{if .Trash}}<details><summary>{{t "trash"}} ({{len .Trash}})</summary><ul>{{range .Trash}}
+<li><form class="row" method="post" action="/groups/{{$g}}/restore"><input type="hidden" name="id" value="{{.ID}}"><span>{{.Title}} <span class="muted">({{clock .Time}}, {{tf "deletedBy" .By}})</span></span><button type="submit">{{t "restoreCard"}}</button></form></li>{{end}}</ul></details>{{end}}
+{{end}}</div>
 <div class="box"><h2>{{t "notify"}}</h2>
 {{if .Test}}<div class="prob">{{if eq .Test "ok"}}{{t "testOK"}}{{else}}{{t "testErr"}}{{.Test}}{{end}}</div>{{end}}
 {{if .Notify}}<p class="muted">{{t "notifyOn"}}</p><form method="post" action="/notify-test"><button type="submit">{{t "notifyTest"}}</button></form>
@@ -197,7 +221,7 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 	if _, ok := pageText[l]["m."+msg]; !ok {
 		msg = ""
 	}
-	data := map[string]any{"Lang": l, "Boxes": s.boxes(), "Pending": s.pendingViews(), "Msg": msg,
+	data := map[string]any{"Lang": l, "Boxes": s.boxes(), "Pending": s.pendingViews(), "Msg": msg, "Groups": s.groupViews(),
 		"Notify": s.Notify != nil && s.Notify.URL != "", "Test": test}
 	if err := tm.Execute(w, data); err != nil {
 		s.log().Error("status page", "err", err)

@@ -5,7 +5,7 @@ hand, a reflashed box is back to its old state with one tap, and boxes can
 share their cards. The boxes keep working without the server – everything
 here is a convenience on top.
 
-Status: steps 1–4 done, sync groups (step 5) and the image (step 6) follow.
+Status: steps 1–5 done, the image (step 6) follows.
 
 ## 1. The box finds the server
 

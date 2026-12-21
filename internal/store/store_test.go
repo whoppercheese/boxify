@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestPersistAndReload(t *testing.T) {
@@ -110,5 +111,80 @@ func TestExportImport(t *testing.T) {
 	bad := Export{Cards: []Card{{ID: "x", Kind: KindContent}}}
 	if err := b.Import(bad, true); err == nil || len(b.Cards()) != 2 {
 		t.Fatal("invalid import accepted or partially applied")
+	}
+}
+
+func TestSync(t *testing.T) {
+	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	a, _ := Open(t.TempDir())
+	b, _ := Open(t.TempDir())
+	a.Now, b.Now = clock, clock
+	changes := 0
+	a.OnChange = func() { changes++ }
+
+	a.PutCard(Card{ID: "1", Kind: KindContent, URI: "spotify:album:a", Title: "A"})
+	a.PutCard(Card{ID: "2", Kind: KindContent, URI: "spotify:album:b"})
+	if changes != 2 {
+		t.Fatalf("OnChange %d", changes)
+	}
+	n, err := b.ApplySync(a.SyncState())
+	if err != nil || n != 2 || len(b.Cards()) != 2 {
+		t.Fatalf("apply %d %v", n, err)
+	}
+	if n, _ := b.ApplySync(a.SyncState()); n != 0 {
+		t.Fatalf("second apply changed %d", n)
+	}
+	// newer change on b wins over the older one on a
+	now = now.Add(time.Minute)
+	b.MarkBroken("1", true)
+	b.PutCard(Card{ID: "1", Kind: KindContent, URI: "spotify:album:a2", Title: "A2"})
+	if c, _ := b.Card("1"); c.Broken {
+		t.Fatal("new content keeps broken flag")
+	}
+	a.ApplySync(b.SyncState())
+	if c, _ := a.Card("1"); c.URI != "spotify:album:a2" {
+		t.Fatalf("a has %+v", c)
+	}
+	b.ApplySync(a.SyncState())
+	if c, _ := b.Card("1"); c.URI != "spotify:album:a2" {
+		t.Fatal("older version came back")
+	}
+	// deleted on a: gone on b; b (off at that time) cannot bring it back
+	now = now.Add(time.Minute)
+	a.DeleteCard("2")
+	b.ApplySync(a.SyncState())
+	if _, ok := b.Card("2"); ok {
+		t.Fatal("deleted card still on b")
+	}
+	a.ApplySync(b.SyncState())
+	if _, ok := a.Card("2"); ok {
+		t.Fatal("deleted card came back")
+	}
+	// changed after the deletion: comes back (newest wins)
+	now = now.Add(time.Minute)
+	b.PutCard(Card{ID: "2", Kind: KindContent, URI: "spotify:album:new"})
+	a.ApplySync(b.SyncState())
+	if c, ok := a.Card("2"); !ok || c.URI != "spotify:album:new" {
+		t.Fatal("card taught again after deletion not taken over")
+	}
+	// broken flag stays per box when the content is the same
+	a.MarkBroken("2", true)
+	now = now.Add(time.Minute)
+	if n, _ := a.ApplySync(b.SyncState()); n != 0 {
+		t.Fatal("same card applied again")
+	}
+	if c, _ := a.Card("2"); !c.Broken {
+		t.Fatal("broken flag lost")
+	}
+	// replace import leaves tombstones for the cards that are gone
+	a.Import(Export{Cards: []Card{{ID: "9", Kind: KindCommand, Command: "stop"}}}, true)
+	if _, ok := a.SyncState().Deleted["1"]; !ok {
+		t.Fatal("no tombstone after replace import")
+	}
+	// survives reopening
+	a2, _ := Open(filepath.Dir(a.path))
+	if _, ok := a2.SyncState().Deleted["1"]; !ok || len(a2.Cards()) != 1 {
+		t.Fatal("tombstones not saved")
 	}
 }
