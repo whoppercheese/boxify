@@ -32,6 +32,9 @@ type Server struct {
 	// Setup manages WLAN and the setup hotspot; nil when not available.
 	Setup *network.Setup
 	Log   *slog.Logger
+	// LeaveDelay: how long the setup hotspot stays up after a network was
+	// added, so the answer reaches the phone (default 2 s).
+	LeaveDelay time.Duration
 
 	probeMu   sync.Mutex
 	probeSeen map[string]time.Time

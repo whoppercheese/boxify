@@ -88,7 +88,7 @@ func (m *Manager) Saved(ctx context.Context) ([]Saved, error) {
 	if err != nil {
 		return nil, err
 	}
-	var list []Saved
+	list := []Saved{} // [] not null in JSON: a fresh box has no saved network
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
 		f := splitTerse(line)
 		if len(f) < 3 || f[1] != "802-11-wireless" || f[0] == HotspotConn {
@@ -208,6 +208,22 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 		return st, nil
 	}
 	return Status{State: "unavailable"}, nil
+}
+
+// EnableRadio switches the WLAN radio on if NetworkManager has it off.
+// Raspberry Pi OS ships with the radio off until a WLAN country is set in
+// Raspberry Pi Imager; without it neither saved networks nor the setup
+// hotspot can come up. Reports whether it had to switch it on.
+func (m *Manager) EnableRadio(ctx context.Context) (bool, error) {
+	out, err := m.Run(ctx, "nmcli", "radio", "wifi")
+	if err != nil {
+		return false, err
+	}
+	if strings.TrimSpace(out) == "enabled" {
+		return false, nil
+	}
+	_, err = m.Run(ctx, "nmcli", "radio", "wifi", "on")
+	return err == nil, err
 }
 
 // StartHotspot opens the setup WLAN.

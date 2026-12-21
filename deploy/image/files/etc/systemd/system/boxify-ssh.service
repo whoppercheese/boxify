@@ -1,0 +1,13 @@
+[Unit]
+Description=boxify: SSH login from ssh_key in boxify.txt (developers)
+ConditionPathExists=/boot/firmware/boxify.txt
+RequiresMountsFor=/boot/firmware
+After=local-fs.target regenerate_ssh_host_keys.service boxify-firstboot.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/boxify/ssh.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

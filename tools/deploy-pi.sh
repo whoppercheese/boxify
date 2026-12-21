@@ -14,9 +14,18 @@ cp "$root/deploy/pi/provision.sh" "$stage/"
 cp -r "$root/sounds" "$stage/"
 
 envs=()
-for v in BOX_NAME AUDIO ALSA_CARD READER_DEVICE GO_LIBRESPOT_VERSION DATA_DIR REBOOT; do
+for v in BOX_NAME AUDIO ALSA_CARD READER_DEVICE SETUP_PASSWORD GO_LIBRESPOT_VERSION DATA_DIR REBOOT; do
   [ -n "${!v:-}" ] && envs+=("$v=$(printf %q "${!v}")")
 done
+
+# A box from the SD image runs read-only: changes would be gone after a restart.
+if ssh "$host" 'grep -q overlayroot=tmpfs /proc/cmdline'; then
+  echo "The box runs read-only (SD image). Make it writable first, then deploy, then back:" >&2
+  echo "  ssh $host sudo boxify-rw on    # reboots" >&2
+  echo "  tools/deploy-pi.sh $host" >&2
+  echo "  ssh $host sudo boxify-rw off   # reboots" >&2
+  exit 1
+fi
 
 ssh "$host" 'rm -rf /tmp/boxify-provision && mkdir -p /tmp/boxify-provision'
 scp -q -r "$stage"/. "$host:/tmp/boxify-provision/"

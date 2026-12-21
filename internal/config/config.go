@@ -51,7 +51,8 @@ type Librespot struct {
 type Reader struct {
 	// "evdev" (USB reader in keyboard mode), "none" (cards only via API/CLI).
 	Type string `yaml:"type"`
-	// Input device for evdev, e.g. /dev/input/by-id/usb-...-event-kbd
+	// Input device for evdev, e.g. /dev/input/by-id/usb-...-event-kbd, or
+	// "auto" (default): the reader is found among the USB keyboards.
 	Device string `yaml:"device"`
 }
 
@@ -71,7 +72,7 @@ func Default() Config {
 		Librespot: Librespot{
 			URL: "http://127.0.0.1:3678",
 		},
-		Reader: Reader{Type: "evdev"},
+		Reader: Reader{Type: "evdev", Device: "auto"},
 		Sounds: Sounds{
 			Dir:     "/usr/share/boxify/sounds",
 			Command: []string{"aplay", "-q"},
@@ -104,7 +105,7 @@ func (c Config) Validate() error {
 	switch c.Reader.Type {
 	case "evdev":
 		if c.Reader.Device == "" {
-			return fmt.Errorf("reader.device is required for reader.type evdev")
+			c.Reader.Device = "auto"
 		}
 	case "none":
 	default:

@@ -29,8 +29,8 @@ func TestLoadDefaultsAndOverrides(t *testing.T) {
 }
 
 func TestValidate(t *testing.T) {
-	if _, err := Load(write(t, "reader:\n  type: evdev\n")); err == nil {
-		t.Error("evdev without device accepted")
+	if c, err := Load(write(t, "reader:\n  type: evdev\n")); err != nil || c.Reader.Device != "auto" {
+		t.Errorf("evdev without device: %v %q, want auto", err, c.Reader.Device)
 	}
 	if _, err := Load(write(t, "reader:\n  type: magic\n")); err == nil {
 		t.Error("unknown reader accepted")

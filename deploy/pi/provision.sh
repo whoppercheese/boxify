@@ -7,26 +7,42 @@
 #   provision.sh        (this file)
 #
 # Safe to run again (idempotent). Settings via environment variables:
+#   MODE              live      on a running Pi (default)
+#                     image     inside the SD image build (chroot): no service
+#                               (re)starts, cloud-init stays for the first boot
+#                     firstboot on the box's first boot: offline, only configs
 #   BOX_NAME          device name in Spotify / logs         (default: hostname)
 #   AUDIO             hifiberry-dac | usb | headphones       (default: hifiberry-dac)
 #   ALSA_CARD         ALSA card name for AUDIO=usb          (default: detected)
-#   READER_DEVICE     /dev/input/by-id/...-event-kbd         (default: detected)
+#   READER_DEVICE     /dev/input/by-id/...-event-kbd         (default: auto, found by the agent)
+#   SETUP_PASSWORD    password of the setup WLAN, 8+ chars   (default: boxify-setup)
 #   GO_LIBRESPOT_VERSION                                     (default: below)
 #   DATA_DIR          persistent data                        (default: /data)
-#   REBOOT=1          reboot at the end if needed
+#   REBOOT=1          reboot at the end if needed (live)
 set -euo pipefail
 
+MODE="${MODE:-live}"
 GO_LIBRESPOT_VERSION="${GO_LIBRESPOT_VERSION:-0.10.8}"
-BOX_NAME="${BOX_NAME:-$(hostname)}"
+if [ "$MODE" = image ]; then BOX_NAME="${BOX_NAME:-boxify}"; else BOX_NAME="${BOX_NAME:-$(hostname)}"; fi
+SETUP_PASSWORD="${SETUP_PASSWORD:-boxify-setup}"
+READER_DEVICE="${READER_DEVICE:-auto}"
 AUDIO="${AUDIO:-hifiberry-dac}"
 DATA_DIR="${DATA_DIR:-/data}"
 SRC="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_TXT=/boot/firmware/config.txt
+# the boxify image mounts the boot partition read-only
+if [ "$MODE" = live ] && findmnt -no OPTIONS /boot/firmware 2>/dev/null | grep -qE '(^|,)ro(,|$)'; then
+  mount -o remount,rw /boot/firmware && trap 'mount -o remount,ro /boot/firmware 2>/dev/null || true' EXIT
+fi
 NEEDS_REBOOT=0
 
 log() { printf '\033[1m[boxify]\033[0m %s\n' "$*"; }
+trap 'printf "[boxify] error: line %s: %s\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
 die() { printf '[boxify] error: %s\n' "$*" >&2; exit 1; }
 
+case "$MODE" in live|image|firstboot) ;; *) die "unknown MODE=$MODE" ;; esac
+if [ ${#SETUP_PASSWORD} -lt 8 ] || [ ${#SETUP_PASSWORD} -gt 63 ]; then die "SETUP_PASSWORD needs 8..63 characters"; fi
+case "$BOX_NAME" in *[!A-Za-z0-9-]*|"") die "BOX_NAME may only contain letters, digits and -" ;; esac
 [ "$(id -u)" = 0 ] || die "run as root"
 [ "$(uname -m)" = aarch64 ] || die "needs a 64-bit OS (uname -m = $(uname -m))"
 [ -x "$SRC/boxify-agent" ] || die "boxify-agent binary missing next to provision.sh"
@@ -35,18 +51,20 @@ die() { printf '[boxify] error: %s\n' "$*" >&2; exit 1; }
 # --------------------------------------------------------------- packages
 # Restarting go-librespot stops the music: only do it when its binary,
 # config, unit or the audio config changed.
-librespot_fingerprint() {
-  cat /usr/local/bin/go-librespot "$DATA_DIR/go-librespot/config.yml" \
-      /etc/systemd/system/go-librespot.service /etc/asound.conf 2>/dev/null | sha256sum
+librespot_fingerprint() { # missing files (fresh install) must not abort
+  { cat /usr/local/bin/go-librespot "$DATA_DIR/go-librespot/config.yml" \
+        /etc/systemd/system/go-librespot.service /etc/asound.conf 2>/dev/null || true; } | sha256sum
 }
 LIBRESPOT_BEFORE="$(librespot_fingerprint)"
 
-log "packages"
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-pkgs=(alsa-utils curl ca-certificates libvorbis0a libvorbisfile3 libogg0 avahi-daemon network-manager dnsmasq-base)
-if apt-cache show libasound2t64 >/dev/null 2>&1; then pkgs+=(libasound2t64); else pkgs+=(libasound2); fi
-apt-get install -y -qq --no-install-recommends "${pkgs[@]}" >/dev/null
+if [ "$MODE" != firstboot ]; then
+  log "packages"
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  pkgs=(alsa-utils curl ca-certificates libvorbis0a libvorbisfile3 libogg0 avahi-daemon network-manager dnsmasq-base iw rfkill)
+  if apt-cache show libasound2t64 >/dev/null 2>&1; then pkgs+=(libasound2t64); else pkgs+=(libasound2); fi
+  apt-get install -y -qq --no-install-recommends "${pkgs[@]}" >/dev/null
+fi
 
 # --------------------------------------------------------------- users and dirs
 id boxify >/dev/null 2>&1 || useradd --system --home-dir "$DATA_DIR/go-librespot" --shell /usr/sbin/nologin --groups audio boxify
@@ -56,7 +74,7 @@ install -d -m 755 "$DATA_DIR/boxify" /etc/boxify /usr/share/boxify/sounds
 
 # --------------------------------------------------------------- go-librespot
 current="$(/usr/local/bin/go-librespot --version 2>/dev/null || true)"
-if ! printf '%s' "$current" | grep -q "$GO_LIBRESPOT_VERSION"; then
+if [ "$MODE" != firstboot ] && ! printf '%s' "$current" | grep -q "$GO_LIBRESPOT_VERSION"; then
   log "go-librespot $GO_LIBRESPOT_VERSION"
   tmp="$(mktemp -d)"
   curl -fsSL -o "$tmp/gl.tgz" "https://github.com/devgianlu/go-librespot/releases/download/v${GO_LIBRESPOT_VERSION}/go-librespot_linux_arm64.tar.gz"
@@ -124,7 +142,10 @@ case "$AUDIO" in
     ;;
   usb)
     set_block "$boot_opts"$'\ndtparam=audio=off'
-    ALSA_CARD="${ALSA_CARD:-$(aplay -l 2>/dev/null | sed -n 's/^card [0-9]*: \([^ ]*\) .*USB.*/\1/p' | head -1)}"
+    usb_card() { aplay -l 2>/dev/null | sed -n 's/^card [0-9]*: \([^ ]*\) .*USB.*/\1/p' | head -1; }
+    if [ -z "${ALSA_CARD:-}" ]; then
+      for _ in 1 2 3 4 5 6 7 8 9 10; do ALSA_CARD="$(usb_card)"; [ -n "$ALSA_CARD" ] && break; sleep 1; done
+    fi
     [ -n "$ALSA_CARD" ] || die "no USB sound card found (set ALSA_CARD)"
     ;;
   headphones)
@@ -182,28 +203,15 @@ EOF
 chmod 755 /etc/NetworkManager/dispatcher.d/50-boxify-timesync
 
 # --------------------------------------------------------------- reader
-if [ -z "${READER_DEVICE:-}" ]; then
-  first=""
-  for dev in /dev/input/by-id/*-event-kbd; do
-    [ -e "$dev" ] || continue
-    [ -n "$first" ] || first="$dev"
-    case "${dev,,}" in *rfid*|*reader*|*syc*|*card*) READER_DEVICE="$dev"; break ;; esac
-  done
-  READER_DEVICE="${READER_DEVICE:-$first}"
-fi
-if [ -n "$READER_DEVICE" ]; then
-  log "rfid reader: $READER_DEVICE"
-  reader_cfg="  type: evdev
-  device: ${READER_DEVICE}"
-else
-  log "no rfid reader found – cards only via web UI/API (set READER_DEVICE and run again)"
-  reader_cfg="  type: none"
-fi
+# "auto": the agent finds the USB reader itself and keeps looking, so it may
+# also be plugged in later.
+log "rfid reader: $READER_DEVICE"
 
 # --------------------------------------------------------------- boxify-agent
 log "boxify-agent $("$SRC/boxify-agent" version)"
-install -m 755 "$SRC/boxify-agent" /usr/local/bin/boxify-agent
-cp "$SRC"/sounds/*.wav /usr/share/boxify/sounds/
+# (on the image, SRC=/usr/lib/boxify links to the installed files)
+cmp -s "$SRC/boxify-agent" /usr/local/bin/boxify-agent || install -m 755 "$SRC/boxify-agent" /usr/local/bin/boxify-agent
+if [ "$(realpath "$SRC/sounds")" != /usr/share/boxify/sounds ]; then cp "$SRC"/sounds/*.wav /usr/share/boxify/sounds/; fi
 if [ ! -f /etc/boxify/agent.yaml ] || grep -q '^# managed by boxify' /etc/boxify/agent.yaml; then
   cat > /etc/boxify/agent.yaml <<EOF
 # managed by boxify provision.sh – remove this line to keep local changes
@@ -213,11 +221,18 @@ listen: ":80"
 librespot:
   url: http://127.0.0.1:3678
 reader:
-${reader_cfg}
+  type: evdev
+  device: ${READER_DEVICE}
 sounds:
   dir: /usr/share/boxify/sounds
   command: [aplay, -q, -D, default]
 shutdown_command: [systemctl, poweroff]
+network:
+  enabled: true
+  interface: wlan0
+  setup_ssid: boxify-setup
+  setup_password: ${SETUP_PASSWORD}
+  grace_seconds: 45
 EOF
 fi
 
@@ -257,13 +272,14 @@ RestartSec=2
 WantedBy=multi-user.target
 EOF
 # Raspberry Pi OS applies the Imager settings with cloud-init on the first
-# boot. Afterwards it only costs boot time.
-if [ -d /etc/cloud ] && [ ! -e /etc/cloud/cloud-init.disabled ]; then
+# boot. Afterwards it only costs boot time. (The image keeps it for the first
+# boot; boxify-firstboot turns it off.)
+if [ "$MODE" = live ] && [ -d /etc/cloud ] && [ ! -e /etc/cloud/cloud-init.disabled ]; then
   touch /etc/cloud/cloud-init.disabled
   log "disabled cloud-init (first boot is done)"
 fi
 
-systemctl daemon-reload
+[ "$MODE" = image ] || systemctl daemon-reload
 systemctl enable -q systemd-timesyncd systemd-time-wait-sync go-librespot boxify-agent avahi-daemon
 
 # Not needed on a music box; each saves boot time or SD writes.
@@ -272,10 +288,15 @@ for unit in bluetooth.service hciuart.service triggerhappy.service triggerhappy.
             apt-daily.timer apt-daily-upgrade.timer man-db.timer e2scrub_all.timer \
             rpi-eeprom-update.service cups.service cups-browsed.service; do
   if systemctl list-unit-files "$unit" >/dev/null 2>&1 && systemctl is-enabled -q "$unit" 2>/dev/null; then
-    systemctl disable -q --now "$unit" 2>/dev/null || true
+    if [ "$MODE" = live ]; then systemctl disable -q --now "$unit" 2>/dev/null || true; else systemctl disable -q "$unit" 2>/dev/null || true; fi
     log "disabled $unit"
   fi
 done
+
+if [ "$MODE" != live ]; then
+  log "done ($MODE)"
+  exit 0
+fi
 
 if [ "$(librespot_fingerprint)" != "$LIBRESPOT_BEFORE" ] || ! systemctl is-active -q go-librespot; then
   systemctl restart go-librespot

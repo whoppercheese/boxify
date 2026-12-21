@@ -1,0 +1,8 @@
+[Unit]
+Description=boxify diagnosis on the boot partition (when offline)
+
+[Timer]
+OnBootSec=150s
+
+[Install]
+WantedBy=timers.target

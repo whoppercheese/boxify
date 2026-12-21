@@ -63,6 +63,11 @@ func (s *Setup) Start(ctx context.Context, wait time.Duration) {
 		case <-time.After(2 * time.Second):
 		}
 	}
+	if on, err := s.M.EnableRadio(ctx); err != nil {
+		s.log().Warn("checking WLAN radio failed", "err", err)
+	} else if on {
+		s.log().Info("WLAN radio was off, switched on")
+	}
 	s.mu.Lock()
 	s.ready = true
 	s.mu.Unlock()

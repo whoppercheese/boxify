@@ -1,0 +1,15 @@
+#!/bin/sh
+# boxify-rw on   – make the system writable (for updates), reboots
+# boxify-rw off  – read-only again, reboots
+# boxify-rw      – show the state
+set -e
+CMDLINE=/boot/firmware/cmdline.txt
+case "${1:-}" in on|off) mount -o remount,rw /boot/firmware ;; esac # read-only in fstab
+now() { grep -q 'overlayroot=tmpfs' /proc/cmdline && echo read-only || echo writable; }
+case "${1:-}" in
+  on)  sed -i 's/overlayroot=[^ ]* *//' "$CMDLINE"; sync; echo "writable after reboot"; systemctl reboot ;;
+  off) grep -q 'overlayroot=' "$CMDLINE" || sed -i 's/^/overlayroot=tmpfs:recurse=0 /' "$CMDLINE"; sync
+       echo "read-only after reboot"; systemctl reboot ;;
+  "")  echo "now: $(now)"; grep -q 'overlayroot=' "$CMDLINE" && echo "next start: read-only" || echo "next start: writable" ;;
+  *)   echo "usage: boxify-rw [on|off]" >&2; exit 2 ;;
+esac

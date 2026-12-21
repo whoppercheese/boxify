@@ -1,0 +1,68 @@
+name: SD image
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: ["deploy/**", ".github/workflows/image.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build agent
+        run: |
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(git describe --tags --always)" \
+            -o dist/boxify-agent ./cmd/boxify-agent
+      - name: Base image version
+        id: base
+        run: echo "sha=$(grep -oP 'BASE_SHA256="\K[0-9a-f]+' deploy/image/build.sh)" >> "$GITHUB_OUTPUT"
+      - name: Cache base image
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/boxify-base
+          key: base-${{ steps.base.outputs.sha }}
+      - name: Build image
+        run: |
+          sudo apt-get install -y -qq jq xz-utils e2fsprogs fdisk >/dev/null
+          sudo CACHE_DIR="$HOME/.cache/boxify-base" VERSION="$(git describe --tags --always)" \
+            deploy/image/build.sh dist/boxify-agent out
+          sudo chown -R "$(id -u)" out "$HOME/.cache/boxify-base"
+      - name: Boot test (QEMU Raspberry Pi 3)
+        # not blocking yet: the emulated watchdog resets the guest early
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-arm qemu-utils >/dev/null
+          sudo deploy/image/boot-test.sh out/*.img.xz boot-logs
+      - name: Boot logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: boot-logs
+          path: boot-logs/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        with:
+          name: boxify-image
+          path: out/
+          retention-days: 14
+          compression-level: 0
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" out/* --clobber

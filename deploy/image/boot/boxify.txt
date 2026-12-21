@@ -1,0 +1,37 @@
+# boxify settings, read once on the first start of the box.
+# Optional: the defaults fit a box with a HiFiBerry DAC/MiniAmp in Germany.
+# Edit this file on the SD card (it is on the small "bootfs" partition, which
+# every computer can open) before putting the card into the box.
+# Lines starting with # are ignored; remove the # to set a value.
+# Country and name set in Raspberry Pi Imager are kept unless set here.
+
+# Two-letter country code for the WLAN (DE, AT, CH, GB, US, …). Default: DE
+#country=DE
+
+# Name of the box: web UI at http://<name>.local/, device name in Spotify.
+# Letters, digits and - only. Use different names for several boxes.
+# Default: boxify
+#name=boxify
+
+# Sound output: hifiberry-dac (HiFiBerry DAC/MiniAmp/Amp and compatible),
+# usb (USB sound card) or headphones (the Pi's 3.5 mm jack)
+audio=hifiberry-dac
+
+# Password of the setup WLAN "boxify-setup" (8 to 63 characters)
+setup_password=boxify-setup
+
+# yes: the system is read-only, so pulling the plug can't damage it (cards,
+# settings and the Spotify login are kept on the data partition).
+# no: only for development.
+read_only=yes
+
+# For developers: SSH login with this public key (one line, e.g.
+# "ssh-ed25519 AAAA… me@laptop"); key login only, no password. The user is
+# created if needed; read on every start, so it can be added later too.
+# Raspberry Pi Imager offers no settings for own images.
+#ssh_key=
+#ssh_user=pi
+
+# yes: write a diagnosis to boxify-log.txt on this partition ~2.5 minutes
+# after every start (it is written anyway while the box is not online).
+#debug=no

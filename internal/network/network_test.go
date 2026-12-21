@@ -19,6 +19,7 @@ type fakeNM struct {
 	connectOK bool              // after hotspot down: does a saved network connect?
 	lastAdd   string
 	hotspotUp []string // profile (connection add ...) of each hotspot start
+	radioOff  bool
 }
 
 func (f *fakeNM) run(ctx context.Context, name string, args ...string) (string, error) {
@@ -29,6 +30,14 @@ func (f *fakeNM) run(ctx context.Context, name string, args ...string) (string, 
 	switch {
 	case cmd == "-t general status":
 		return "connected:full\n", nil
+	case cmd == "radio wifi":
+		if f.radioOff {
+			return "disabled\n", nil
+		}
+		return "enabled\n", nil
+	case cmd == "radio wifi on":
+		f.radioOff = false
+		return "", nil
 	case strings.HasPrefix(cmd, "-t -f DEVICE,STATE,CONNECTION"):
 		return "wlan0:" + f.state + ":" + f.conn + "\nlo:connected (externally):lo\n", nil
 	case strings.HasPrefix(cmd, "-t -f NAME,TYPE,ACTIVE"):
@@ -216,5 +225,27 @@ func TestOpenOnRequestAndBackWhenIdle(t *testing.T) {
 	waitFor(t, func() bool { return !s.Active() })
 	if st, _ := m.Status(ctx); st.Connection != "boxify-Home" {
 		t.Fatalf("not back home: %+v", st)
+	}
+}
+
+func TestEnableRadio(t *testing.T) {
+	f := &fakeNM{saved: map[string]string{}, radioOff: true}
+	m := &Manager{Interface: "wlan0", Run: f.run}
+	on, err := m.EnableRadio(context.Background())
+	if err != nil || !on || f.radioOff {
+		t.Fatalf("radio off: on=%v err=%v still off=%v", on, err, f.radioOff)
+	}
+	on, err = m.EnableRadio(context.Background())
+	if err != nil || on {
+		t.Fatalf("radio already on: on=%v err=%v", on, err)
+	}
+}
+
+func TestSavedEmptyIsNotNil(t *testing.T) {
+	f := &fakeNM{saved: map[string]string{}}
+	m := &Manager{Interface: "wlan0", Run: f.run}
+	list, err := m.Saved(context.Background())
+	if err != nil || list == nil {
+		t.Fatalf("want empty non-nil list (JSON []), got %#v, %v", list, err)
 	}
 }

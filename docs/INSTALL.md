@@ -1,8 +1,24 @@
 # Install on a Raspberry Pi
 
-> A ready-made SD card image is planned. Until then, a box is set up from a standard Raspberry Pi OS with one script.
+Two ways:
 
-## 1. Flash Raspberry Pi OS
+- **A – SD card image (recommended):** write the boxify image to a card, done. The system is read-only, so pulling the plug can't damage it.
+- **B – script:** turn a standard Raspberry Pi OS into a box over SSH (for development; the system stays writable).
+
+## A. SD card image
+
+1. Download `boxify-<version>-arm64.img.xz` from the [releases](https://github.com/whoppercheese/boxify/releases) (64-bit; tested on a Pi 3B, meant to run on Pi 4/5 and Zero 2 W too).
+2. Write it with [Raspberry Pi Imager](https://www.raspberrypi.com/software/) → *Choose OS* → *Use custom*. No customisation needed: the Imager offers none for own images, the WLAN is set up from the phone. For SSH access (developers) put your public key into `ssh_key=` in `boxify.txt` (next step; read on every start, so it can be added later too).
+3. Optional: open the small `bootfs` partition of the card (any computer can) and edit **`boxify.txt`**: WLAN country (default `DE`), box name (default `boxify`), sound output (default HiFiBerry DAC/MiniAmp), setup WLAN password, `ssh_key` for SSH access. Country and name set in Raspberry Pi Imager are kept unless set here.
+4. Put the card into the box and switch it on. The first start takes about two minutes and restarts once: the data partition grows to the card size, the settings are applied, the system becomes read-only.
+5. The box plays the **setup sound** and opens the WLAN **`boxify-setup`** (password `boxify-setup`). Join it with a phone, the setup page opens by itself – add your WLAN. Then put the phone back into your WLAN and open **`http://boxify.local/`**.
+6. Continue with [Connect Spotify](#3-connect-spotify).
+
+Cards, settings, saved WLANs and the Spotify login live on the data partition and survive restarts. Updates: a new image, or – for developers – `sudo boxify-rw on` (writable, reboots), update, `sudo boxify-rw off`.
+
+## B. Script
+
+### 1. Flash Raspberry Pi OS
 
 With [Raspberry Pi Imager](https://www.raspberrypi.com/software/):
 
@@ -15,7 +31,7 @@ With [Raspberry Pi Imager](https://www.raspberrypi.com/software/):
    - **SSH on, public key only**, with the key of the computer you set the box up from
 3. Write the card, put it in the Pi, power on, wait a few minutes for the first boot.
 
-## 2. Provision
+### 2. Provision
 
 From a computer with Go and the repository checked out:
 
