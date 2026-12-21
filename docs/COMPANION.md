@@ -62,6 +62,7 @@ Settings in `.env`:
 | `BOXIFY_WEBHOOK_URL` | optional: notifications go here as JSON POST |
 | `BOXIFY_PAGE_URL` | optional: link to the status page in notifications |
 | `BOXIFY_LANG` | language of notifications: `de` or `en` (default `en`) |
+| `TZ` | time zone of the status page, e.g. `Europe/Berlin` (default UTC) |
 | `BOXIFY_URL` | address boxes should use, announced via mDNS (default `BOXIFY_PAGE_URL`, else the IP address the answer comes from) |
 | `BOXIFY_MDNS` | `off`: do not announce the server (boxes need its address typed in) |
 
