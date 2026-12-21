@@ -51,6 +51,9 @@ func (f *fakeNM) run(ctx context.Context, name string, args ...string) (string, 
 		n := args[len(args)-1]
 		return "802-11-wireless.ssid:" + f.saved[n] + "\nconnection.autoconnect-priority:10\n", nil
 	case strings.HasPrefix(cmd, "-t -f SSID,SIGNAL,SECURITY"):
+		if f.conn == HotspotConn {
+			return "", nil // an access point sees no other networks
+		}
 		return "Home:70:WPA2\nHome:40:WPA2\nCafe\\:Guest:55:\n:30:WPA2\n", nil
 	case strings.HasPrefix(cmd, "connection add"):
 		f.lastAdd = cmd
@@ -126,6 +129,12 @@ func TestSetupOpensHotspotAndRetry(t *testing.T) {
 	}
 	if !s.Active() || started.Load() != 1 {
 		t.Fatalf("hotspot not started (active=%v started=%d)", s.Active(), started.Load())
+	}
+	if seen := s.Seen(); len(seen) != 2 || seen[0].SSID != "Home" {
+		t.Fatalf("networks seen before opening the hotspot: %+v", seen)
+	}
+	if list, _ := m.Scan(ctx); len(list) != 0 {
+		t.Fatalf("fake: scan while hotspot open should be empty, got %+v", list)
 	}
 	f.mu.Lock()
 	prof := f.hotspotUp[0]
