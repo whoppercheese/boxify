@@ -272,3 +272,25 @@ func (m *Manager) WaitConnected(ctx context.Context, timeout time.Duration) bool
 	}
 	return false
 }
+
+// MergeVisible joins scan results (strongest signal per SSID first; the
+// list without a name is left out).
+func MergeVisible(lists ...[]Visible) []Visible {
+	best := map[string]Visible{}
+	for _, l := range lists {
+		for _, v := range l {
+			if v.SSID == "" {
+				continue
+			}
+			if o, ok := best[v.SSID]; !ok || v.Signal > o.Signal {
+				best[v.SSID] = v
+			}
+		}
+	}
+	out := make([]Visible, 0, len(best))
+	for _, v := range best {
+		out = append(out, v)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Signal > out[j].Signal })
+	return out
+}
