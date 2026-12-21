@@ -138,3 +138,30 @@ func TestRenameBox(t *testing.T) {
 		t.Fatalf("after rename: token→%q", n)
 	}
 }
+
+func TestSpotifyLogoutDeletesOnServer(t *testing.T) {
+	s, ts := newServer(t)
+	defer ts.Close()
+	ctx := context.Background()
+	cur := []byte(state)
+	c := &Client{Settings: func() Settings { return Settings{URL: ts.URL, Token: tok, KeepSpotify: true} },
+		Collect:      func(context.Context) Heartbeat { return Heartbeat{} },
+		SpotifyState: func() []byte { return cur }}
+	c.Once(ctx)
+	if !s.hasSpotify("kinderzimmer") {
+		t.Fatal("not kept")
+	}
+	cur = nil // logged out on the box
+	c.SpotifyLoggedOut()
+	c.Once(ctx)
+	if s.hasSpotify("kinderzimmer") {
+		t.Fatal("still on the server after logout")
+	}
+	c.Once(ctx) // nothing more to do
+	cur = []byte(strings.Replace(state, "kid", "other", 1)) // new account
+	c.Once(ctx)
+	b, _ := os.ReadFile(s.spotifyFile("kinderzimmer"))
+	if !strings.Contains(string(b), "other") {
+		t.Fatal("new login not kept")
+	}
+}

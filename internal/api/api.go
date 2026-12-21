@@ -36,6 +36,8 @@ type Server struct {
 	// Optional companion client and its settings (web UI section "Server").
 	Companion         *companion.Client
 	CompanionSettings *companion.SettingsFile
+	// SpotifyLogout makes go-librespot forget its login (nil: not supported).
+	SpotifyLogout func(ctx context.Context) error
 	// LeaveDelay: how long the setup hotspot stays up after a network was
 	// added, so the answer reaches the phone (default 2 s).
 	LeaveDelay time.Duration
@@ -63,6 +65,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/v1/settings", s.putSettings)
 	mux.HandleFunc("POST /api/v1/player/{cmd}", s.player)
 	mux.HandleFunc("GET /api/v1/spotify/auth", s.spotifyAuth)
+	mux.HandleFunc("POST /api/v1/spotify/logout", s.spotifyLogout)
 	mux.HandleFunc("GET /api/v1/spotify/search", s.search)
 	mux.HandleFunc("GET /api/v1/spotify/resolve", s.resolve)
 	mux.HandleFunc("GET /api/v1/export", s.export)
@@ -203,6 +206,23 @@ func (s *Server) player(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusBadRequest
 	}
 	writeJSON(w, status, res)
+}
+
+// spotifyLogout forgets the Spotify login (e.g. to use another account).
+// Cards and settings stay.
+func (s *Server) spotifyLogout(w http.ResponseWriter, r *http.Request) {
+	if s.SpotifyLogout == nil {
+		writeErr(w, http.StatusNotFound, errors.New("not available"))
+		return
+	}
+	if err := s.SpotifyLogout(r.Context()); err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	if s.Companion != nil {
+		s.Companion.SpotifyLoggedOut()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"logged_out": true})
 }
 
 // spotifyAuth returns the pairing link while go-librespot waits for a login.
