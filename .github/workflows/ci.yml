@@ -56,9 +56,9 @@ jobs:
         run: docker build -f deploy/companion/Dockerfile --build-arg VERSION=${GITHUB_SHA::7} -t boxify-companion:ci .
       - name: smoke test
         run: |
-          docker run -d --name c -p 8090:8090 -e BOXIFY_BOXES=test=0123456789abcdef0123 boxify-companion:ci
+          docker run -d --name companion -p 8090:8090 -e BOXIFY_BOXES=test=0123456789abcdef0123 boxify-companion:ci
           for i in $(seq 1 20); do curl -fs localhost:8090/healthz && break; sleep 1; done
           curl -fs -X POST -H "Authorization: Bearer 0123456789abcdef0123" -d '{"agent_version":"ci","spotify_logged_in":true}' localhost:8090/api/v1/heartbeat
           curl -fs -X PUT -H "Authorization: Bearer 0123456789abcdef0123" -d '{"version":1,"cards":[]}' localhost:8090/api/v1/backup
           curl -fs localhost:8090/ | grep -q "ci"
-          docker logs c
+          docker logs companion
