@@ -17,8 +17,10 @@ What it does now:
   login missing, undervoltage, very warm – repeated while it lasts and a
   message when it is fine again.
 
-Planned (see issue #5): a nightly playback probe, updates for the agent,
-central Spotify login.
+Planned: adding boxes without tokens, restoring a reflashed box with one
+tap, Spotify login backup and cards in sync across boxes – see
+[MULTIBOX.md](MULTIBOX.md). Later (issue #5): a nightly playback probe,
+updates for the agent.
 
 ## How it works
 
