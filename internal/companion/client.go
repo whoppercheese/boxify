@@ -3,11 +3,13 @@ package companion
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
+	"math/big"
 	"net/http"
 	"sync"
 	"time"
@@ -19,18 +21,28 @@ import (
 // the web UI.
 type Client struct {
 	Settings func() Settings
-	Collect  func(ctx context.Context) Heartbeat
-	Backup   func() any // cards and settings (store export)
-	HTTP     *http.Client
-	Log      *slog.Logger
-	Interval time.Duration // default 5 min
-	Wake     chan struct{} // optional: send now (after settings changed)
+	// Save stores the token the box gets when an admin approves it.
+	Save func(Settings) error
+	// Serial and Hostname are sent with a pairing request.
+	Serial, Hostname, Version string
+	Collect                   func(ctx context.Context) Heartbeat
+	Backup                    func() any // cards and settings (store export)
+	HTTP                      *http.Client
+	Log                       *slog.Logger
+	Interval                  time.Duration // default 5 min
+	Wake                      chan struct{} // optional: send now (after settings changed)
 
 	mu         sync.Mutex
 	lastOK     time.Time
 	lastErr    string
 	lastBackup [32]byte
 	backupOK   time.Time
+	pair       *pairState
+	rejected   string // URL whose server rejected this box
+}
+
+type pairState struct {
+	url, id, secret, code string
 }
 
 // Status is shown in the web UI.
@@ -40,13 +52,37 @@ type Status struct {
 	LastError    string    `json:"last_error,omitempty"`
 	LastBackup   time.Time `json:"last_backup,omitempty"`
 	IntervalSecs int       `json:"interval_seconds"`
+	// Pairing: waiting for an admin to approve the box on the server.
+	PairCode     string `json:"pair_code,omitempty"`
+	PairRejected bool   `json:"pair_rejected,omitempty"`
 }
 
 func (c *Client) Status() Status {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return Status{Enabled: c.Settings().Enabled(), LastContact: c.lastOK, LastError: c.lastErr,
+	set := c.Settings()
+	st := Status{Enabled: set.Enabled(), LastContact: c.lastOK, LastError: c.lastErr,
 		LastBackup: c.backupOK, IntervalSecs: int(c.interval().Seconds())}
+	if set.URL != "" && set.Token == "" {
+		if c.pair != nil && c.pair.id != "" {
+			st.PairCode = c.pair.code
+		}
+		st.PairRejected = c.rejected == set.URL
+	}
+	return st
+}
+
+// ResetPairing forgets a rejection (the user saved the settings again).
+func (c *Client) ResetPairing() {
+	c.mu.Lock()
+	c.rejected, c.pair = "", nil
+	c.mu.Unlock()
+}
+
+func (c *Client) pairing() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.pair != nil
 }
 
 func (c *Client) interval() time.Duration {
@@ -75,18 +111,29 @@ func (c *Client) Run(ctx context.Context, first time.Duration) {
 			}
 		}
 		c.Once(ctx)
-		t.Reset(c.interval())
+		if c.pairing() {
+			t.Reset(10 * time.Second) // waiting for approval: ask often
+		} else {
+			t.Reset(c.interval())
+		}
 	}
 }
 
 // Once sends a heartbeat and, if cards or settings changed, a backup.
 func (c *Client) Once(ctx context.Context) {
 	s := c.Settings()
-	if !s.Enabled() {
+	if s.URL == "" {
 		return
 	}
+	if s.Token == "" {
+		var ok bool
+		if s, ok = c.pairOnce(ctx, s); !ok {
+			return
+		}
+	}
 	hb := c.Collect(ctx)
-	err := c.send(ctx, s, http.MethodPost, "/api/v1/heartbeat", hb)
+	hb.Serial = c.Serial
+	_, err := c.send(ctx, s, http.MethodPost, "/api/v1/heartbeat", hb, nil)
 	if err == nil && c.Backup != nil {
 		b, _ := json.Marshal(c.Backup())
 		sum := sha256.Sum256(b)
@@ -94,7 +141,7 @@ func (c *Client) Once(ctx context.Context) {
 		changed := sum != c.lastBackup
 		c.mu.Unlock()
 		if changed {
-			if err = c.send(ctx, s, http.MethodPut, "/api/v1/backup", json.RawMessage(b)); err == nil {
+			if _, err = c.send(ctx, s, http.MethodPut, "/api/v1/backup", json.RawMessage(b), nil); err == nil {
 				c.mu.Lock()
 				c.lastBackup, c.backupOK = sum, time.Now()
 				c.mu.Unlock()
@@ -117,33 +164,121 @@ func (c *Client) Once(ctx context.Context) {
 	c.lastErr, c.lastOK = "", time.Now()
 }
 
-func (c *Client) send(ctx context.Context, s Settings, method, path string, body any) error {
+// pairOnce asks the server to add this box, or whether it was approved.
+// Returns the settings with the new token once approved.
+func (c *Client) pairOnce(ctx context.Context, s Settings) (Settings, bool) {
+	c.mu.Lock()
+	if c.rejected == s.URL {
+		c.mu.Unlock()
+		return s, false
+	}
+	p := c.pair
+	if p == nil || p.url != s.URL {
+		p = &pairState{url: s.URL, secret: randHex(32), code: fmt.Sprintf("%04d", randInt(10000))}
+		c.pair = p
+	}
+	c.mu.Unlock()
+
+	var err error
+	if p.id == "" {
+		var res struct {
+			ID string `json:"id"`
+		}
+		_, err = c.send(ctx, s, http.MethodPost, "/api/v1/pair", PairRequest{Serial: c.Serial, Hostname: c.Hostname,
+			AgentVersion: c.Version, Code: p.code, SecretHash: hashToken(p.secret)}, &res)
+		if err == nil {
+			c.mu.Lock()
+			p.id = res.ID
+			c.mu.Unlock()
+			c.log().Info("companion: waiting for approval on the server", "code", p.code)
+		}
+	} else {
+		var res PairResult
+		var code int
+		code, err = c.send(ctx, s, http.MethodPost, "/api/v1/pair/"+p.id, map[string]string{"secret": p.secret}, &res)
+		switch {
+		case code == http.StatusNotFound: // expired or server restarted: ask again
+			c.mu.Lock()
+			p.id = ""
+			c.mu.Unlock()
+		case err != nil:
+		case res.Status == "rejected":
+			c.mu.Lock()
+			c.pair, c.rejected = nil, s.URL
+			c.mu.Unlock()
+			c.log().Info("companion: the server rejected this box")
+			return s, false
+		case res.Status == "approved" && res.Token != "":
+			s.Token = res.Token
+			if c.Save != nil {
+				if err := c.Save(s); err != nil {
+					c.log().Error("companion: save token", "err", err)
+					return s, false
+				}
+			}
+			c.mu.Lock()
+			c.pair = nil
+			c.mu.Unlock()
+			c.log().Info("companion: added to the server", "name", res.Name, "restore", res.Restore)
+			return s, true
+		}
+	}
+	c.mu.Lock()
+	if err != nil {
+		c.lastErr = err.Error()
+	} else {
+		c.lastErr = ""
+	}
+	c.mu.Unlock()
+	return s, false
+}
+
+func randHex(n int) string { return newSecret(n) }
+
+func randInt(n int64) int64 {
+	v, err := rand.Int(rand.Reader, big.NewInt(n))
+	if err != nil {
+		panic(err)
+	}
+	return v.Int64()
+}
+
+// send does one request; out (optional) receives the JSON answer. The
+// status code is returned also with an error.
+func (c *Client) send(ctx context.Context, s Settings, method, path string, body, out any) (int, error) {
 	b, err := json.Marshal(body)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, s.URL+path, bytes.NewReader(b))
 	if err != nil {
-		return err
+		return 0, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+s.Token)
+	if s.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+s.Token)
+	}
 	hc := c.HTTP
 	if hc == nil {
 		hc = http.DefaultClient
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
-		return fmt.Errorf("%s %s: %s %s", method, path, resp.Status, bytes.TrimSpace(msg))
+		return resp.StatusCode, fmt.Errorf("%s %s: %s %s", method, path, resp.Status, bytes.TrimSpace(msg))
 	}
-	return nil
+	if out != nil {
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out); err != nil {
+			return resp.StatusCode, fmt.Errorf("%s %s: %w", method, path, err)
+		}
+	}
+	return resp.StatusCode, nil
 }
 
 func (c *Client) log() *slog.Logger {

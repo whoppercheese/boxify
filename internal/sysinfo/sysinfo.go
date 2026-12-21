@@ -71,3 +71,44 @@ func ImageVersion() string {
 	}
 	return strings.TrimSpace(string(b))
 }
+
+// Serial identifies the hardware: the Raspberry Pi serial number, which
+// survives reflashing. Elsewhere (dev container) the machine ID.
+func Serial() string {
+	for _, p := range []string{"/sys/firmware/devicetree/base/serial-number", "/proc/device-tree/serial-number"} {
+		if b, err := os.ReadFile(Root + p); err == nil {
+			if s := cleanSerial(string(b)); s != "" {
+				return s
+			}
+		}
+	}
+	if b, err := os.ReadFile(Root + "/proc/cpuinfo"); err == nil {
+		for _, line := range strings.Split(string(b), "\n") {
+			if k, v, ok := strings.Cut(line, ":"); ok && strings.TrimSpace(k) == "Serial" {
+				if s := cleanSerial(v); s != "" {
+					return s
+				}
+			}
+		}
+	}
+	if b, err := os.ReadFile(Root + "/etc/machine-id"); err == nil {
+		if s := cleanSerial(string(b)); s != "" {
+			return "machine-" + s
+		}
+	}
+	return ""
+}
+
+func cleanSerial(s string) string {
+	s = strings.Trim(strings.TrimSpace(s), "\x00")
+	s = strings.TrimLeft(s, "0") // the Pi pads with zeros
+	if len(s) > 48 {
+		s = s[:48]
+	}
+	for _, r := range s {
+		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z') {
+			return ""
+		}
+	}
+	return s
+}

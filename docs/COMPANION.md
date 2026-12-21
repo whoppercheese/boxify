@@ -29,10 +29,11 @@ updates for the agent.
   report – that is not an error.
 - The box never waits for the companion. If it is unreachable, the web page
   of the box says so; playing is not affected.
-- Each box has its own token. The companion decides the box's name from the
-  token, not from what the box says.
-- The token is stored on the box's data partition and never shown again,
-  never exported and never part of a backup.
+- Each box has its own token, which it gets when an admin approves it on
+  the status page. The companion decides the box's name from the token, not
+  from what the box says, and stores only a hash of it (`boxes.json`).
+- The token is stored on the box's data partition and never shown, never
+  exported and never part of a backup.
 - The companion never changes anything on a box.
 
 ## Install (Docker Compose)
@@ -41,8 +42,7 @@ updates for the agent.
 git clone https://github.com/whoppercheese/boxify.git
 cd boxify/deploy/companion
 cp .env.example .env
-openssl rand -hex 24        # one token per box
-$EDITOR .env                # BOXIFY_BOXES=kinderzimmer=<token>,oma=<token2>
+$EDITOR .env                # optional: password, notifications
 docker compose up -d --build
 ```
 
@@ -50,7 +50,7 @@ Settings in `.env`:
 
 | Variable | Meaning |
 |---|---|
-| `BOXIFY_BOXES` | `name=token` per box, comma separated (token: 16+ characters) |
+| `BOXIFY_BOXES` | optional, the old way: `name=token` per box (taken over into `boxes.json` on start) |
 | `BOXIFY_PASSWORD` | optional password for the status page and backup downloads (any user name) |
 | `PORT` | port on the host (default 8090) |
 | `BOXIFY_KEEP` | backups kept per box (default 50) |
@@ -104,15 +104,33 @@ Node-RED, ntfy (via a small flow) and others work the same way.
 
 ## Connect a box
 
-On the box's web page: **More → Server**, enter the server address (e.g.
-`http://homeserver:8090`) and the box's token, **Save**. The section then
-shows the last contact and the last backup. **Switch off** removes the
-connection.
+1. On the box's web page: **More → Server**, enter the server address (e.g.
+   `http://homeserver:8090`), **Save**. The box shows a 4-digit code.
+2. On the server's status page the box appears as *waiting* with the same
+   code. Check the code, give the box a name and click **Add** (or
+   **Reject**).
+3. Within seconds the box shows the last contact; from then on it reports
+   and sends backups.
+
+A box that was set up again (same Raspberry Pi, new SD card) is recognised
+by its serial number: the status page offers *replaces kinderzimmer*, and a
+notification is sent. Adding it that way gives it the old name; the old
+token stops working. (Bringing back cards, settings and the Spotify login
+follows, see [MULTIBOX.md](MULTIBOX.md).)
+
+**Manage → Remove box** on the status page revokes a box's token. Requests
+nobody answers expire after 24 hours. **Switch off** on the box removes the
+connection. The token field under *Token* is only for adding a box the old
+way (`BOXIFY_BOXES`).
 
 ## Security
 
 - Box → companion: bearer token per box over HTTP. Run it in your LAN, or
   behind a reverse proxy with HTTPS if boxes report from outside.
-- The status page shows no secrets; protect it with `BOXIFY_PASSWORD` if
-  others can reach the server.
+- The status page shows no secrets, but it can add and remove boxes:
+  protect it with `BOXIFY_PASSWORD` if others can reach the server. Its
+  forms refuse requests from other web sites.
+- A pairing request alone gives nothing: the token is handed out only after
+  approval, and only to the box that made the request (it proves this with
+  a secret it sent as a hash).
 - Backups contain cards (Spotify links) and settings, no Spotify login.

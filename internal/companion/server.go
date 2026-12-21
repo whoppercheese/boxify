@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -22,8 +23,8 @@ import (
 // Server is the companion: it receives heartbeats and backups from boxes and
 // shows them on a read-only status page. It never changes a box.
 type Server struct {
-	// Tokens maps a box's token to its name (BOXIFY_BOXES="name=token,…").
-	Tokens map[string]string
+	// Registry is the list of boxes and their token hashes.
+	Registry *Registry
 	// Dir holds boxes/<name>/status.json and boxes/<name>/backups/*.json.
 	Dir string
 	// Password protects the status page and backup downloads (HTTP basic
@@ -36,7 +37,8 @@ type Server struct {
 	Log    *slog.Logger
 	Now    func() time.Time
 
-	mu sync.Mutex
+	mu      sync.Mutex
+	pending map[string]*pending // pairing requests (in memory only)
 }
 
 // Record is a box's last heartbeat as stored by the companion.
@@ -83,26 +85,24 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok\n") })
 	mux.HandleFunc("POST /api/v1/heartbeat", s.box(s.heartbeat))
 	mux.HandleFunc("PUT /api/v1/backup", s.box(s.backup))
+	mux.HandleFunc("POST /api/v1/pair", s.pairRequest)
+	mux.HandleFunc("POST /api/v1/pair/{id}", s.pairPoll)
 	mux.HandleFunc("GET /api/v1/boxes", s.admin(s.listJSON))
 	mux.HandleFunc("GET /boxes/{box}/backups/{file}", s.admin(s.download))
 	mux.HandleFunc("GET /{$}", s.admin(s.page))
 	mux.HandleFunc("POST /notify-test", s.admin(s.notifyTest))
+	mux.HandleFunc("POST /pair/{id}/approve", s.admin(s.approve))
+	mux.HandleFunc("POST /pair/{id}/reject", s.admin(s.reject))
+	mux.HandleFunc("POST /boxes/{box}/remove", s.admin(s.removeBox))
 	return mux
 }
 
 // box authenticates a box by its bearer token.
 func (s *Server) box(h func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		name := ""
-		if ok {
-			for t, n := range s.Tokens {
-				if subtle.ConstantTimeCompare([]byte(t), []byte(tok)) == 1 {
-					name = n
-				}
-			}
-		}
-		if name == "" {
+		tok, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		name, ok := s.Registry.ByToken(tok)
+		if !ok {
 			http.Error(w, "unknown box token", http.StatusUnauthorized)
 			return
 		}
@@ -121,9 +121,27 @@ func (s *Server) admin(h http.HandlerFunc) http.HandlerFunc {
 				return
 			}
 		}
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+		// Forms on the status page change things: refuse requests from other
+		// sites (the browser would send the password along).
+		if r.Method != http.MethodGet && !sameOrigin(r) {
+			http.Error(w, "cross-site request refused", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'")
+		w.Header().Set("X-Frame-Options", "DENY")
 		h(w, r)
 	}
+}
+
+func sameOrigin(r *http.Request) bool {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" {
+		return site == "same-origin" || site == "none"
+	}
+	if o := r.Header.Get("Origin"); o != "" && o != "null" {
+		u, err := url.Parse(o)
+		return err == nil && u.Host == r.Host
+	}
+	return true // not a browser, or a very old one
 }
 
 func (s *Server) boxDir(name string) string { return filepath.Join(s.Dir, "boxes", name) }
@@ -135,6 +153,9 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, name string) 
 		return
 	}
 	hb.Box = name // the token decides, not the box
+	if err := s.Registry.SetSerial(name, hb.Serial); err != nil {
+		s.log().Error("store serial", "box", name, "err", err)
+	}
 	if len(hb.Errors) > 50 {
 		hb.Errors = hb.Errors[len(hb.Errors)-50:]
 	}
@@ -207,6 +228,7 @@ func backupFiles(dir string) ([]string, error) {
 // BoxView is one box on the status page.
 type BoxView struct {
 	Name     string
+	Serial   string
 	Seen     bool
 	Record   Record
 	Problems []string
@@ -214,13 +236,10 @@ type BoxView struct {
 }
 
 func (s *Server) boxes() []BoxView {
-	names := map[string]bool{}
-	for _, n := range s.Tokens {
-		names[n] = true
-	}
 	var out []BoxView
-	for n := range names {
-		v := BoxView{Name: n}
+	for _, e := range s.Registry.Boxes() {
+		n := e.Name
+		v := BoxView{Name: n, Serial: e.Serial}
 		if b, err := os.ReadFile(filepath.Join(s.boxDir(n), "status.json")); err == nil && json.Unmarshal(b, &v.Record) == nil {
 			v.Seen = true
 			v.Problems = Problems(v.Record)
@@ -231,7 +250,6 @@ func (s *Server) boxes() []BoxView {
 		}
 		out = append(out, v)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
 
@@ -265,11 +283,7 @@ func (s *Server) listJSON(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 	box, file := r.PathValue("box"), r.PathValue("file")
-	known := false
-	for _, n := range s.Tokens {
-		known = known || n == box
-	}
-	if !known || !regexp.MustCompile(`^\d{8}T\d{6}Z\.json$`).MatchString(file) {
+	if _, known := s.Registry.Get(box); !known || !regexp.MustCompile(`^\d{8}T\d{6}Z\.json$`).MatchString(file) {
 		http.NotFound(w, r)
 		return
 	}

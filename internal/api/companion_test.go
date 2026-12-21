@@ -31,9 +31,11 @@ func TestCompanionSettings(t *testing.T) {
 		json.NewDecoder(resp.Body).Decode(&m)
 		return resp.StatusCode, m
 	}
-	if code, _ := put(`{"url":"http://srv:8090"}`); code != 400 {
-		t.Fatalf("url without token: %d", code)
+	// URL without a token: the box asks the server to add it
+	if code, m := put(`{"url":"http://srv:8090"}`); code != 200 || m["token_set"] != false {
+		t.Fatalf("url without token: %d %v", code, m)
 	}
+	<-c.Wake
 	code, m := put(`{"url":"http://srv:8090","token":"0123456789abcdef"}`)
 	if code != 200 || m["url"] != "http://srv:8090" || m["token_set"] != true || m["token"] != nil {
 		t.Fatalf("%d %v", code, m)
@@ -46,9 +48,13 @@ func TestCompanionSettings(t *testing.T) {
 	default:
 		t.Fatal("no wake after saving")
 	}
-	// URL change keeps the token
-	if _, m = put(`{"url":"http://other:8090"}`); m["token_set"] != true || file.Load().Token != "0123456789abcdef" {
+	// same URL keeps the token
+	if _, m = put(`{"url":"http://srv:8090/"}`); m["token_set"] != true || file.Load().Token != "0123456789abcdef" {
 		t.Fatalf("token lost: %v", m)
+	}
+	// another server: the token does not belong there
+	if _, m = put(`{"url":"http://other:8090"}`); m["token_set"] != false {
+		t.Fatalf("token kept for another server: %v", m)
 	}
 	// empty URL switches off
 	if _, m = put(`{"url":""}`); m["token_set"] != false || file.Load().Enabled() {

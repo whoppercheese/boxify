@@ -112,7 +112,12 @@ func run(args []string) error {
 	}
 
 	compFile := &companion.SettingsFile{Path: filepath.Join(cfg.DataDir, "companion.json")}
+	hostname, _ := os.Hostname()
 	comp := &companion.Client{
+		Save:     compFile.Save,
+		Serial:   sysinfo.Serial(),
+		Hostname: hostname,
+		Version:  version,
 		Settings: func() companion.Settings {
 			if s := compFile.Load(); s.URL != "" {
 				return s

@@ -20,9 +20,19 @@ var pageText = map[string]map[string]string{
 		"p.undervoltage":     "Undervoltage since start – power supply or cable too weak",
 		"p.hot":              "Very warm", "p.errors": "Errors in the last 24 h (see below)",
 		"hint":   "Boxes report every 5 minutes while switched on. A box that is off simply does not report.",
-		"none":   "No boxes configured. Set BOXIFY_BOXES=name=token.",
 		"notify": "Notifications", "notifyOn": "Problems are sent to the webhook.", "notifyOff": "Off (set BOXIFY_WEBHOOK_URL).",
 		"notifyTest": "Send test message", "testOK": "Test message sent.", "testErr": "Test message failed: ",
+		"waiting": "Box waiting to be added", "waitingKnown": "set up again?", "code": "Code", "from": "from",
+		"waitHelp": "Check that the web page of the box (More → Server) shows the same code.",
+		"name":     "Name", "addNew": "as a new box", "replaces": "replaces %s (restore)", "add": "Add", "reject": "Reject",
+		"restoreHelp": "Restoring gives this box the name, the cards and settings of the old one; the old one stops reporting.",
+		"manage":      "Manage", "serial": "Serial number", "remove": "Remove box", "removeConfirm": "yes, remove",
+		"removeHelp": "The box stops reporting to this server. Backups stay here.",
+		"m.added":    "Box added. It connects within a few seconds.", "m.rejected": "Request rejected.",
+		"m.exists": "A box with this name exists – choose another name or “replaces”.", "m.badname": "Name: letters, digits and - only (max. 63).",
+		"m.gone": "This request is no longer there (expired or the box asked again).", "m.removed": "Box removed.",
+		"m.confirm": "Tick the box to confirm.", "m.error": "That did not work, see the server log.",
+		"none2": "No boxes yet. A box with this server's address (More → Server in its web page) shows up here to be added.",
 	},
 	"de": {
 		"title": "boxify – Boxen", "never": "hat sich noch nie gemeldet", "seen": "zuletzt gemeldet", "ago": "",
@@ -34,9 +44,19 @@ var pageText = map[string]map[string]string{
 		"p.undervoltage":     "Unterspannung seit dem Start – Netzteil oder Kabel zu schwach",
 		"p.hot":              "Sehr warm", "p.errors": "Fehler in den letzten 24 h (siehe unten)",
 		"hint":   "Eingeschaltete Boxen melden sich alle 5 Minuten. Eine ausgeschaltete Box meldet sich einfach nicht.",
-		"none":   "Keine Boxen eingetragen. BOXIFY_BOXES=name=token setzen.",
 		"notify": "Benachrichtigungen", "notifyOn": "Probleme werden an den Webhook geschickt.", "notifyOff": "Aus (BOXIFY_WEBHOOK_URL setzen).",
 		"notifyTest": "Testmeldung senden", "testOK": "Testmeldung verschickt.", "testErr": "Testmeldung fehlgeschlagen: ",
+		"waiting": "Box möchte sich verbinden", "waitingKnown": "neu aufgesetzt?", "code": "Code", "from": "von",
+		"waitHelp": "Prüfen, ob die Weboberfläche der Box (Mehr → Server) denselben Code zeigt.",
+		"name":     "Name", "addNew": "als neue Box", "replaces": "ersetzt %s (wiederherstellen)", "add": "Aufnehmen", "reject": "Ablehnen",
+		"restoreHelp": "Wiederherstellen gibt dieser Box Namen, Karten und Einstellungen der alten; die alte meldet sich nicht mehr.",
+		"manage":      "Verwalten", "serial": "Seriennummer", "remove": "Box entfernen", "removeConfirm": "ja, entfernen",
+		"removeHelp": "Die Box meldet sich nicht mehr bei diesem Server. Die Sicherungen bleiben hier.",
+		"m.added":    "Box aufgenommen. Sie verbindet sich in wenigen Sekunden.", "m.rejected": "Anfrage abgelehnt.",
+		"m.exists": "Diesen Namen gibt es schon – anderen Namen wählen oder „ersetzt“.", "m.badname": "Name: nur Buchstaben, Ziffern und - (max. 63).",
+		"m.gone": "Diese Anfrage gibt es nicht mehr (abgelaufen oder die Box hat neu gefragt).", "m.removed": "Box entfernt.",
+		"m.confirm": "Zum Bestätigen das Häkchen setzen.", "m.error": "Das hat nicht geklappt, siehe Server-Log.",
+		"none2": "Noch keine Boxen. Eine Box mit der Adresse dieses Servers (Mehr → Server in ihrer Weboberfläche) erscheint hier zum Aufnehmen.",
 	},
 }
 
@@ -80,26 +100,43 @@ var pageTmpl = template.Must(template.New("page").Funcs(template.FuncMap{
 		return t.Local().Format("02.01.2006 15:04")
 	},
 	"clock": func(t time.Time) string { return t.Local().Format("02.01. 15:04") },
+	"tf":    func(string, ...any) string { return "" },
 	// replaced per request (language, current time)
 	"t":      func(string) string { return "" },
 	"ago":    func(time.Time) string { return "" },
 	"uptime": func(int64) string { return "" },
 }).Parse(`<!DOCTYPE html>
 <html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="60"><title>{{t "title"}}</title>
+{{if not .Pending}}<meta http-equiv="refresh" content="60">{{end}}<title>{{t "title"}}</title>
 <style>
 body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:#f6f4ef;color:#222;max-width:900px;margin:auto}
 h1{font-size:1.4em} .box{background:#fff;border-radius:14px;padding:14px 16px;margin:12px 0;box-shadow:0 1px 3px #0002}
 .box h2{margin:0 0 6px;font-size:1.2em;display:flex;gap:8px;align-items:center}
 .dot{width:12px;height:12px;border-radius:50%;background:#bbb;display:inline-block}.dot.ok{background:#3a3}.dot.warn{background:#e90}.dot.off{background:#bbb}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;margin:8px 0}dt{color:#666}dd{margin:0}
+.wait{border:2px solid #e90}.code{font-size:1.6em;font-weight:700;letter-spacing:.15em}
+form.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0} input,select,button{font:inherit;padding:6px 10px}
+.msg{background:#dceefc;border-radius:8px;padding:8px 12px}
 .prob{background:#fff3d6;border-radius:8px;padding:6px 10px;margin:4px 0}.muted{color:#777;font-size:.9em}
 ul{margin:4px 0;padding-left:18px} details{margin-top:6px} a{color:#1a5fb4}
-@media (prefers-color-scheme:dark){body{background:#1d1d1d;color:#eee}.box{background:#2a2a2a}.prob{background:#4a3a10}dt,.muted{color:#aaa}a{color:#8ab4f8}}
+@media (prefers-color-scheme:dark){body{background:#1d1d1d;color:#eee}.box{background:#2a2a2a}.msg{background:#1c3a52}.prob{background:#4a3a10}dt,.muted{color:#aaa}a{color:#8ab4f8}}
 </style></head><body>
 <h1>{{t "title"}}</h1>
 <p class="muted">{{t "hint"}}</p>
-{{if not .Boxes}}<p>{{t "none"}}</p>{{end}}
+{{if .Msg}}<p class="msg">{{t (printf "m.%s" .Msg)}}</p>{{end}}
+{{$boxes := .Boxes}}{{range .Pending}}<div class="box wait">
+<h2>{{if .KnownAs}}{{.KnownAs}} – {{t "waitingKnown"}}{{else}}{{t "waiting"}}{{end}}</h2>
+<p>{{t "code"}} <span class="code">{{.Code}}</span></p>
+<p class="muted">{{.Hostname}} · {{t "from"}} {{.Remote}} · {{.AgentVersion}} · {{ago .Created}}</p>
+<p class="muted">{{t "waitHelp"}}</p>
+<form class="row" method="post" action="/pair/{{.ID}}/approve">
+<label>{{t "name"}} <input name="name" value="{{if .KnownAs}}{{.KnownAs}}{{else}}{{.Hostname}}{{end}}" maxlength="63" pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,62}"></label>
+<select name="replace"><option value="">{{t "addNew"}}</option>{{$known := .KnownAs}}{{range $boxes}}<option value="{{.Name}}"{{if eq .Name $known}} selected{{end}}>{{tf "replaces" .Name}}</option>{{end}}</select>
+<button type="submit">{{t "add"}}</button></form>
+<p class="muted">{{t "restoreHelp"}}</p>
+<form method="post" action="/pair/{{.ID}}/reject"><button type="submit">{{t "reject"}}</button></form>
+</div>{{end}}
+{{if and (not .Boxes) (not .Pending)}}<p>{{t "none2"}}</p>{{end}}
 {{range .Boxes}}<div class="box">
 <h2><span class="dot {{if not .Seen}}off{{else if .Problems}}warn{{else}}ok{{end}}"></span>{{.Name}}</h2>
 {{if not .Seen}}<p class="muted">{{t "never"}}</p>{{else}}
@@ -119,6 +156,10 @@ ul{margin:4px 0;padding-left:18px} details{margin-top:6px} a{color:#1a5fb4}
 {{end}}
 {{$name := .Name}}<details><summary>{{t "backups"}} ({{len .Backups}})</summary>
 {{if .Backups}}<ul>{{range .Backups}}<li><a href="/boxes/{{$name}}/backups/{{.}}">{{backupTime .}}</a></li>{{end}}</ul>{{else}}<p class="muted">{{t "nobackup"}}</p>{{end}}</details>
+<details><summary>{{t "manage"}}</summary>
+{{if .Serial}}<p class="muted">{{t "serial"}}: {{.Serial}}</p>{{end}}
+<form class="row" method="post" action="/boxes/{{$name}}/remove"><label><input type="checkbox" name="confirm" value="yes" required> {{t "removeConfirm"}}</label><button type="submit">{{t "remove"}}</button></form>
+<p class="muted">{{t "removeHelp"}}</p></details>
 </div>{{end}}
 <div class="box"><h2>{{t "notify"}}</h2>
 {{if .Test}}<div class="prob">{{if eq .Test "ok"}}{{t "testOK"}}{{else}}{{t "testErr"}}{{.Test}}{{end}}</div>{{end}}
@@ -136,6 +177,7 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 	}
 	tm.Funcs(template.FuncMap{
 		"t":   func(k string) string { return pageText[l][k] },
+		"tf":  func(k string, a ...any) string { return fmt.Sprintf(pageText[l][k], a...) },
 		"ago": func(t time.Time) string { return since(now.Sub(t), l) },
 		"uptime": func(sec int64) string {
 			return strings.TrimSuffix(strings.TrimPrefix(since(time.Duration(sec)*time.Second, l), "vor "), " ago")
@@ -146,7 +188,13 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 	if len(test) > 200 {
 		test = test[:200]
 	}
-	if err := tm.Execute(w, map[string]any{"Lang": l, "Boxes": s.boxes(), "Notify": s.Notify != nil && s.Notify.URL != "", "Test": test}); err != nil {
+	msg := r.URL.Query().Get("msg")
+	if _, ok := pageText[l]["m."+msg]; !ok {
+		msg = ""
+	}
+	data := map[string]any{"Lang": l, "Boxes": s.boxes(), "Pending": s.pendingViews(), "Msg": msg,
+		"Notify": s.Notify != nil && s.Notify.URL != "", "Test": test}
+	if err := tm.Execute(w, data); err != nil {
 		s.log().Error("status page", "err", err)
 	}
 }

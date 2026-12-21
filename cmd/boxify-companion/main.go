@@ -4,7 +4,8 @@
 //
 // Configuration (environment):
 //
-//	BOXIFY_BOXES      name=token,name2=token2 (one token per box, 16+ characters)
+//	BOXIFY_BOXES      optional, old way: name=token,name2=token2 (taken over
+//	                  into boxes.json; new boxes are added on the status page)
 //	BOXIFY_DATA       data directory (default /data)
 //	BOXIFY_LISTEN     listen address (default :8090)
 //	BOXIFY_PASSWORD   optional password for the status page (HTTP basic auth)
@@ -73,15 +74,21 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("BOXIFY_BOXES: %w", err)
 	}
-	if len(tokens) == 0 {
-		log.Warn("no boxes configured (BOXIFY_BOXES=name=token)")
-	}
 	keep, _ := strconv.Atoi(env("BOXIFY_KEEP", "50"))
 	dir := env("BOXIFY_DATA", "/data")
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return err
 	}
-	s := &companion.Server{Tokens: tokens, Dir: dir, Password: os.Getenv("BOXIFY_PASSWORD"), KeepBackups: keep, Log: log}
+	reg, err := companion.OpenRegistry(filepath.Join(dir, "boxes.json"))
+	if err != nil {
+		return err
+	}
+	if added, err := reg.ImportTokens(tokens); err != nil {
+		return fmt.Errorf("take over BOXIFY_BOXES: %w", err)
+	} else if len(added) > 0 {
+		log.Info("boxes taken over from BOXIFY_BOXES", "boxes", added)
+	}
+	s := &companion.Server{Registry: reg, Dir: dir, Password: os.Getenv("BOXIFY_PASSWORD"), KeepBackups: keep, Log: log}
 	if u := os.Getenv("BOXIFY_WEBHOOK_URL"); u != "" {
 		s.Notify = &companion.Notifier{URL: u, PageURL: os.Getenv("BOXIFY_PAGE_URL"), Lang: env("BOXIFY_LANG", "en"),
 			State: filepath.Join(dir, "notify.json"), Log: log}
@@ -96,9 +103,9 @@ func run() error {
 		defer cancel()
 		srv.Shutdown(sctx)
 	}()
-	names := make([]string, 0, len(tokens))
-	for _, n := range tokens {
-		names = append(names, n)
+	var names []string
+	for _, b := range reg.Boxes() {
+		names = append(names, b.Name)
 	}
 	log.Info("boxify-companion started", "version", version, "listen", srv.Addr, "boxes", names, "password", s.Password != "", "webhook", s.Notify != nil)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

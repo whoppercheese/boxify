@@ -43,6 +43,9 @@ const I18N = {
     companionTokenSet: "set – leave empty to keep", companionNone: "Not connected to a server.",
     companionOK: "Connected – last contact {t}.", companionBackup: "Last backup: {t}.", companionErr: "Server not reachable: {e}",
     companionWait: "Saved, contacting the server …",
+    companionPair: "Waiting for approval on the server. Open its status page and add this box – it shows the code:",
+    companionRejected: "The server rejected this box. Save again to ask once more.",
+    companionTokenHelp: "Only needed for servers without approval. Usually leave empty.",
     wifiSetupOpenTitle: "Set up the box somewhere else", wifiSetupOpen: "Open setup WLAN now",
     wifiSetupOpenHint: "The box leaves this WLAN and opens “{n}” (password: the one in the box's settings, default boxify-setup). If nobody uses the setup page for 3 minutes, it returns to its saved WLANs.",
     wifiSetupOpenConfirm: "The box leaves the current WLAN now and this page loses the connection. Continue?",
@@ -91,6 +94,9 @@ const I18N = {
     companionTokenSet: "gesetzt – leer lassen zum Behalten", companionNone: "Mit keinem Server verbunden.",
     companionOK: "Verbunden – zuletzt gemeldet {t}.", companionBackup: "Letzte Sicherung: {t}.", companionErr: "Server nicht erreichbar: {e}",
     companionWait: "Gespeichert, melde mich beim Server …",
+    companionPair: "Warte auf Freigabe am Server. Dessen Statusseite öffnen und diese Box aufnehmen – dort steht derselbe Code:",
+    companionRejected: "Der Server hat diese Box abgelehnt. Erneut speichern, um noch einmal zu fragen.",
+    companionTokenHelp: "Nur für Server ohne Freigabe nötig. Normalerweise leer lassen.",
     wifiSetupOpenTitle: "Box woanders einrichten", wifiSetupOpen: "Einrichtungs-WLAN jetzt öffnen",
     wifiSetupOpenHint: "Die Box verlässt dieses WLAN und öffnet „{n}“ (Passwort wie in den Box-Einstellungen, Standard boxify-setup). Benutzt 3 Minuten lang niemand die Einrichtungsseite, kehrt sie zu ihren gespeicherten WLANs zurück.",
     wifiSetupOpenConfirm: "Die Box verlässt jetzt das aktuelle WLAN, diese Seite verliert die Verbindung. Weiter?",
@@ -586,8 +592,13 @@ async function loadCompanion() {
   f.token.value = "";
   f.token.placeholder = c.token_set ? t("companionTokenSet") : "";
   $("#companion-off").hidden = !c.url;
+  clearTimeout(loadCompanion.timer); // follow the approval live
+  if (c.url && !c.token_set && !(c.status || {}).pair_rejected) loadCompanion.timer = setTimeout(loadCompanion, 5000);
   const st = c.status || {}, box = $("#companion-status");
   if (!c.url) box.replaceChildren(el("p", { class: "muted" }, t("companionNone")));
+  else if (st.pair_rejected) box.replaceChildren(el("p", { class: "error" }, t("companionRejected")));
+  else if (st.pair_code) box.replaceChildren(el("p", {}, t("companionPair")), el("p", { class: "pair-code" }, st.pair_code),
+    st.last_error ? el("p", { class: "error" }, t("companionErr", { e: st.last_error })) : null);
   else if (st.last_error) box.replaceChildren(el("p", { class: "error" }, t("companionErr", { e: st.last_error })));
   else if (clock(st.last_contact)) box.replaceChildren(el("p", {}, t("companionOK", { t: clock(st.last_contact) })),
     clock(st.last_backup) ? el("p", { class: "muted" }, t("companionBackup", { t: clock(st.last_backup) })) : null);

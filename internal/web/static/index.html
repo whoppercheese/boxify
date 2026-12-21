@@ -128,7 +128,10 @@
       <div id="companion-status" class="small"></div>
       <form id="companion-form" class="form">
         <label><span data-i18n="companionURL">Server address</span><input name="url" type="url" inputmode="url" placeholder="http://server:8090" autocomplete="off" maxlength="200"></label>
-        <label><span data-i18n="companionToken">Token</span><input name="token" type="password" autocomplete="off" maxlength="200"></label>
+        <details class="small"><summary data-i18n="companionToken">Token</summary>
+          <p class="muted" data-i18n="companionTokenHelp">Only needed for servers without approval. Usually leave empty.</p>
+          <label><input name="token" type="password" autocomplete="off" maxlength="200" aria-label="Token"></label>
+        </details>
         <div class="row wrap">
           <button class="primary" type="submit" data-i18n="save">Save</button>
           <button type="button" id="companion-off" data-i18n="companionOff">Switch off</button>

@@ -21,7 +21,15 @@ func newServer(t *testing.T) (*Server, *httptest.Server) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{Tokens: tokens, Dir: t.TempDir(), KeepBackups: 3}
+	dir := t.TempDir()
+	reg, err := OpenRegistry(filepath.Join(dir, "boxes.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reg.ImportTokens(tokens); err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{Registry: reg, Dir: dir, KeepBackups: 3}
 	return s, httptest.NewServer(s.Handler())
 }
 

@@ -9,6 +9,8 @@ import (
 )
 
 // The token is never sent back to the browser, only whether one is set.
+// While the box waits for approval, status.pair_code is the code to compare
+// on the server's status page.
 func (s *Server) companionGet(w http.ResponseWriter, r *http.Request) {
 	if s.Companion == nil || s.CompanionSettings == nil {
 		writeJSON(w, http.StatusOK, map[string]any{"available": false})
@@ -33,21 +35,23 @@ func (s *Server) companionPut(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	set := companion.Settings{URL: strings.TrimSpace(req.URL), Token: s.CompanionSettings.Load().Token}
+	cur := s.CompanionSettings.Load()
+	set := companion.Settings{URL: strings.TrimRight(strings.TrimSpace(req.URL), "/"), Token: cur.Token}
+	if set.URL != cur.URL {
+		set.Token = "" // a token belongs to one server: pair with the new one
+	}
 	if req.Token != nil {
 		set.Token = strings.TrimSpace(*req.Token)
 	}
 	if set.URL == "" {
 		set.Token = "" // switched off
 	}
-	if set.URL != "" && set.Token == "" {
-		writeErr(w, http.StatusBadRequest, errors.New("token is required"))
-		return
-	}
+	// A URL without a token asks the server to add this box (approve there).
 	if err := s.CompanionSettings.Save(set); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
+	s.Companion.ResetPairing()
 	if s.Companion.Wake != nil {
 		select {
 		case s.Companion.Wake <- struct{}{}:
