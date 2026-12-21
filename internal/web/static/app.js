@@ -44,7 +44,9 @@ const I18N = {
     companionOK: "Connected – last contact {t}.", companionBackup: "Last backup: {t}.", companionErr: "Server not reachable: {e}",
     companionWait: "Saved, contacting the server …",
     companionPair: "Waiting for approval on the server. Open its status page and add this box – it shows the code:",
-    companionRejected: "The server rejected this box. Save again to ask once more.",
+    companionRejected: "The server {u} rejected this box. Enter its address and save to ask once more.",
+    companionSearch: "Looking for a boxify server in the home network …", companionOffState: "Off – the box does not look for a server.",
+    companionAddrHelp: "Leave empty: the box finds the server by itself.",
     companionTokenHelp: "Only needed for servers without approval. Usually leave empty.",
     wifiSetupOpenTitle: "Set up the box somewhere else", wifiSetupOpen: "Open setup WLAN now",
     wifiSetupOpenHint: "The box leaves this WLAN and opens “{n}” (password: the one in the box's settings, default boxify-setup). If nobody uses the setup page for 3 minutes, it returns to its saved WLANs.",
@@ -95,7 +97,9 @@ const I18N = {
     companionOK: "Verbunden – zuletzt gemeldet {t}.", companionBackup: "Letzte Sicherung: {t}.", companionErr: "Server nicht erreichbar: {e}",
     companionWait: "Gespeichert, melde mich beim Server …",
     companionPair: "Warte auf Freigabe am Server. Dessen Statusseite öffnen und diese Box aufnehmen – dort steht derselbe Code:",
-    companionRejected: "Der Server hat diese Box abgelehnt. Erneut speichern, um noch einmal zu fragen.",
+    companionRejected: "Der Server {u} hat diese Box abgelehnt. Seine Adresse eintragen und speichern, um noch einmal zu fragen.",
+    companionSearch: "Suche nach einem boxify-Server im Heimnetz …", companionOffState: "Aus – die Box sucht keinen Server.",
+    companionAddrHelp: "Leer lassen: Die Box findet den Server selbst.",
     companionTokenHelp: "Nur für Server ohne Freigabe nötig. Normalerweise leer lassen.",
     wifiSetupOpenTitle: "Box woanders einrichten", wifiSetupOpen: "Einrichtungs-WLAN jetzt öffnen",
     wifiSetupOpenHint: "Die Box verlässt dieses WLAN und öffnet „{n}“ (Passwort wie in den Box-Einstellungen, Standard boxify-setup). Benutzt 3 Minuten lang niemand die Einrichtungsseite, kehrt sie zu ihren gespeicherten WLANs zurück.",
@@ -591,12 +595,14 @@ async function loadCompanion() {
   if (document.activeElement !== f.url) f.url.value = c.url || "";
   f.token.value = "";
   f.token.placeholder = c.token_set ? t("companionTokenSet") : "";
-  $("#companion-off").hidden = !c.url;
+  $("#companion-off").hidden = !c.url && c.off;
   clearTimeout(loadCompanion.timer); // follow the approval live
-  if (c.url && !c.token_set && !(c.status || {}).pair_rejected) loadCompanion.timer = setTimeout(loadCompanion, 5000);
+  if (!c.token_set && !c.off) loadCompanion.timer = setTimeout(loadCompanion, c.url ? 5000 : 15000);
   const st = c.status || {}, box = $("#companion-status");
-  if (!c.url) box.replaceChildren(el("p", { class: "muted" }, t("companionNone")));
-  else if (st.pair_rejected) box.replaceChildren(el("p", { class: "error" }, t("companionRejected")));
+  const rejected = st.rejected ? el("p", { class: "error" }, t("companionRejected", { u: st.rejected })) : null;
+  if (!c.url && c.off) box.replaceChildren(el("p", { class: "muted" }, t("companionOffState")));
+  else if (!c.url && st.searching) box.replaceChildren(el("p", { class: "muted" }, t("companionSearch")), rejected);
+  else if (!c.url) box.replaceChildren(el("p", { class: "muted" }, t("companionNone")), rejected);
   else if (st.pair_code) box.replaceChildren(el("p", {}, t("companionPair")), el("p", { class: "pair-code" }, st.pair_code),
     st.last_error ? el("p", { class: "error" }, t("companionErr", { e: st.last_error })) : null);
   else if (st.last_error) box.replaceChildren(el("p", { class: "error" }, t("companionErr", { e: st.last_error })));
@@ -617,7 +623,7 @@ $("#companion-form").addEventListener("submit", ev => {
   if (f.token.value.trim()) body.token = f.token.value.trim();
   saveCompanion(body);
 });
-$("#companion-off").addEventListener("click", () => saveCompanion({ url: "" }));
+$("#companion-off").addEventListener("click", () => saveCompanion({ url: "", off: true }));
 $("#btn-export").addEventListener("click", async ev => {
   if (!pin) return; // plain link works without PIN
   ev.preventDefault();
