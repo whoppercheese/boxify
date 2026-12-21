@@ -240,3 +240,12 @@ func TestEnableRadio(t *testing.T) {
 		t.Fatalf("radio already on: on=%v err=%v", on, err)
 	}
 }
+
+func TestSavedEmptyIsNotNil(t *testing.T) {
+	f := &fakeNM{saved: map[string]string{}}
+	m := &Manager{Interface: "wlan0", Run: f.run}
+	list, err := m.Saved(context.Background())
+	if err != nil || list == nil {
+		t.Fatalf("want empty non-nil list (JSON []), got %#v, %v", list, err)
+	}
+}

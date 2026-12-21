@@ -444,6 +444,7 @@ async function loadWifi(scan) {
   $("#wifi-card").hidden = !w.available;
   if (!w.available) return;
   wifiHost = w.host || wifiHost;
+  w.saved = w.saved || [];
   wifiSetup = w.setup_mode; wifiSavedList = w.saved; wifiSetupSSID = w.setup_ssid;
   $("#wifi-open-setup").closest("details").hidden = w.setup_mode;
   $("#wifi-open-setup").closest("details").querySelector("p").textContent = t("wifiSetupOpenHint", { n: w.setup_ssid });
@@ -487,6 +488,7 @@ async function scanWifi() {
   const sel = $("#wifi-ssid-select");
   try {
     const r = await api("GET", "/wifi/scan");
+    r.networks = r.networks || [];
     wifiSeen = new Set(r.networks.map(n => n.ssid));
     if (wifiSetup) { // saved networks that are visible: likely a changed password
       document.querySelectorAll("#wifi-saved [data-ssid]").forEach(d => {

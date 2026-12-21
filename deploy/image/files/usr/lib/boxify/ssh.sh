@@ -19,7 +19,13 @@ if ! [[ "$SSH_KEY" =~ ^(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)|sk-[a-z0
 fi
 groups=""
 for g in adm audio video input netdev sudo; do getent group "$g" >/dev/null && groups="$groups${groups:+,}$g"; done
-id "$SSH_USER" >/dev/null 2>&1 || useradd -m -s /bin/bash -G "$groups" "$SSH_USER"
+if id "$SSH_USER" >/dev/null 2>&1; then
+  # Raspberry Pi OS ships "pi" with no login shell until Imager configures it
+  usermod -s /bin/bash -aG "$groups" "$SSH_USER"
+  [ -d "$(getent passwd "$SSH_USER" | cut -d: -f6)" ] || mkhomedir_helper "$SSH_USER" 2>/dev/null || install -d -m 755 -o "$SSH_USER" -g "$SSH_USER" "$(getent passwd "$SSH_USER" | cut -d: -f6)"
+else
+  useradd -m -s /bin/bash -G "$groups" "$SSH_USER"
+fi
 echo "$SSH_USER ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/010_boxify-$SSH_USER"
 chmod 440 "/etc/sudoers.d/010_boxify-$SSH_USER"
 home="$(getent passwd "$SSH_USER" | cut -d: -f6)"

@@ -88,7 +88,7 @@ func (m *Manager) Saved(ctx context.Context) ([]Saved, error) {
 	if err != nil {
 		return nil, err
 	}
-	var list []Saved
+	list := []Saved{} // [] not null in JSON: a fresh box has no saved network
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
 		f := splitTerse(line)
 		if len(f) < 3 || f[1] != "802-11-wireless" || f[0] == HotspotConn {
