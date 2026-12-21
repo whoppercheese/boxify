@@ -28,6 +28,11 @@ type Client struct {
 	// Discover looks for servers in the home network (mDNS) and returns
 	// their addresses. Used while no address is set and search is not off.
 	Discover func(ctx context.Context) []string
+	// SpotifyState returns go-librespot's state (login) or nil; nil func:
+	// not supported on this box.
+	SpotifyState func() []byte
+	// Restore applies what the server sent back after reflashing.
+	Restore  func(ctx context.Context, r Restore) error
 	Collect  func(ctx context.Context) Heartbeat
 	Backup   func() any // cards and settings (store export)
 	HTTP     *http.Client
@@ -42,6 +47,10 @@ type Client struct {
 	backupOK   time.Time
 	pair       *pairState
 	searched   time.Time
+	spotifySum [32]byte
+	spotifyOK  time.Time
+	spotifyDel bool // deletion on the server done (option off)
+	restored   time.Time
 }
 
 type pairState struct {
@@ -62,6 +71,11 @@ type Status struct {
 	// Searching: no address set, looking for a server in the home network.
 	Searching  bool      `json:"searching,omitempty"`
 	LastSearch time.Time `json:"last_search,omitempty"`
+	// Spotify login on the server.
+	SpotifySupported bool      `json:"spotify_supported"`
+	KeepSpotify      bool      `json:"keep_spotify"`
+	SpotifyKept      time.Time `json:"spotify_kept,omitempty"`
+	Restored         time.Time `json:"restored,omitempty"`
 }
 
 func (c *Client) Status() Status {
@@ -76,6 +90,8 @@ func (c *Client) Status() Status {
 	st.Rejected = set.Rejected
 	st.Searching = set.URL == "" && !set.Off && c.Discover != nil
 	st.LastSearch = c.searched
+	st.SpotifySupported, st.KeepSpotify, st.SpotifyKept = c.SpotifyState != nil, set.KeepSpotify, c.spotifyOK
+	st.Restored = c.restored
 	return st
 }
 
@@ -83,6 +99,7 @@ func (c *Client) Status() Status {
 func (c *Client) ResetPairing() {
 	c.mu.Lock()
 	c.pair, c.searched = nil, time.Time{}
+	c.spotifySum, c.spotifyDel = [32]byte{}, false // send again / delete again
 	c.mu.Unlock()
 }
 
@@ -148,6 +165,9 @@ func (c *Client) Once(ctx context.Context) {
 			return
 		}
 	}
+	if s.RestorePending {
+		s = c.restore(ctx, s)
+	}
 	hb := c.Collect(ctx)
 	hb.Serial = c.Serial
 	_, err := c.send(ctx, s, http.MethodPost, "/api/v1/heartbeat", hb, nil)
@@ -166,6 +186,9 @@ func (c *Client) Once(ctx context.Context) {
 			}
 		}
 	}
+	if err == nil {
+		err = c.syncSpotify(ctx, s)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err != nil {
@@ -179,6 +202,80 @@ func (c *Client) Once(ctx context.Context) {
 		c.log().Info("companion reachable", "url", s.URL)
 	}
 	c.lastErr, c.lastOK = "", time.Now()
+}
+
+// restore fetches cards, settings and Spotify login after the box was
+// approved as a replacement. Tried again on the next round if it fails.
+func (c *Client) restore(ctx context.Context, s Settings) Settings {
+	if c.Restore == nil {
+		s.RestorePending = false
+		return s
+	}
+	var r Restore
+	if _, err := c.send(ctx, s, http.MethodGet, "/api/v1/restore", nil, &r); err != nil {
+		c.log().Warn("companion: restore", "err", err)
+		return s
+	}
+	if err := c.Restore(ctx, r); err != nil {
+		c.log().Error("companion: restore", "err", err)
+		return s
+	}
+	s.RestorePending = false
+	if r.Spotify != nil {
+		s.KeepSpotify = true // it was on for the old box
+	}
+	if c.Save != nil {
+		if err := c.Save(s); err != nil {
+			c.log().Error("companion: save", "err", err)
+		}
+	}
+	c.mu.Lock()
+	c.restored = time.Now()
+	c.mu.Unlock()
+	c.log().Info("companion: restored", "name", r.Name, "cards", r.Backup != nil, "spotify", r.Spotify != nil)
+	return s
+}
+
+// syncSpotify sends the Spotify login when it changed (option on) or deletes
+// it on the server (option off).
+func (c *Client) syncSpotify(ctx context.Context, s Settings) error {
+	if c.SpotifyState == nil {
+		return nil
+	}
+	if !s.KeepSpotify {
+		c.mu.Lock()
+		done := c.spotifyDel
+		c.mu.Unlock()
+		if done {
+			return nil
+		}
+		if _, err := c.send(ctx, s, http.MethodDelete, "/api/v1/spotify", nil, nil); err != nil {
+			return err
+		}
+		c.mu.Lock()
+		c.spotifyDel, c.spotifySum, c.spotifyOK = true, [32]byte{}, time.Time{}
+		c.mu.Unlock()
+		return nil
+	}
+	b := c.SpotifyState()
+	if b == nil {
+		return nil // not logged in
+	}
+	sum := sha256.Sum256(b)
+	c.mu.Lock()
+	same := sum == c.spotifySum
+	c.mu.Unlock()
+	if same {
+		return nil
+	}
+	if _, err := c.send(ctx, s, http.MethodPut, "/api/v1/spotify", json.RawMessage(b), nil); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	c.spotifySum, c.spotifyOK, c.spotifyDel = sum, time.Now(), false
+	c.mu.Unlock()
+	c.log().Info("companion: spotify login kept on the server")
+	return nil
 }
 
 // discover looks for a server; found: its address is saved and pairing
@@ -250,7 +347,7 @@ func (c *Client) pairOnce(ctx context.Context, s Settings) (Settings, bool) {
 			}
 			return s, false
 		case res.Status == "approved" && res.Token != "":
-			s.Token = res.Token
+			s.Token, s.RestorePending = res.Token, res.Restore
 			if c.Save != nil {
 				if err := c.Save(s); err != nil {
 					c.log().Error("companion: save token", "err", err)
@@ -287,13 +384,17 @@ func randInt(n int64) int64 {
 // send does one request; out (optional) receives the JSON answer. The
 // status code is returned also with an error.
 func (c *Client) send(ctx context.Context, s Settings, method, path string, body, out any) (int, error) {
-	b, err := json.Marshal(body)
-	if err != nil {
-		return 0, err
+	var rd io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return 0, err
+		}
+		rd = bytes.NewReader(b)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, s.URL+path, bytes.NewReader(b))
+	req, err := http.NewRequestWithContext(ctx, method, s.URL+path, rd)
 	if err != nil {
 		return 0, err
 	}

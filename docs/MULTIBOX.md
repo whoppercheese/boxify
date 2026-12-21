@@ -5,7 +5,7 @@ hand, a reflashed box is back to its old state with one tap, and boxes can
 share their cards. The boxes keep working without the server – everything
 here is a convenience on top.
 
-Status: steps 2 and 3 implemented, the rest is a concept (see the end).
+Status: steps 1–4 done, sync groups (step 5) and the image (step 6) follow.
 
 ## 1. The box finds the server
 
@@ -48,7 +48,7 @@ password (if set) and a same-origin check.
   it for restoring. The box then fetches:
   - the latest backup of cards and settings,
   - its Spotify login (section 5), if one was stored,
-  - its name.
+  - its name (on the server; the host name of the box stays as it is).
 - The serial number only says which box this probably is. It is not a secret
   (any device can claim it), so restoring always needs the tap. An option to
   restore known boxes automatically may come later; it is off by default.

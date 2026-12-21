@@ -5,6 +5,9 @@ data_dir: /var/lib/boxify
 listen: ":8080"
 librespot:
   url: http://127.0.0.1:3678
+  state_file: /var/lib/go-librespot/config/state.json
+  state_owner: golibrespot
+  restart_command: [systemctl, restart, go-librespot]
 reader:
   type: none
 sounds:

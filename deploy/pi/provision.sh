@@ -220,6 +220,9 @@ data_dir: ${DATA_DIR}/boxify
 listen: ":80"
 librespot:
   url: http://127.0.0.1:3678
+  state_file: ${DATA_DIR}/go-librespot/state.json
+  state_owner: boxify
+  restart_command: [systemctl, restart, go-librespot]
 reader:
   type: evdev
   device: ${READER_DEVICE}

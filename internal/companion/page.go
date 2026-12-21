@@ -25,9 +25,11 @@ var pageText = map[string]map[string]string{
 		"waiting": "Box waiting to be added", "waitingKnown": "set up again?", "code": "Code", "from": "from",
 		"waitHelp": "Check that the web page of the box (More → Server) shows the same code.",
 		"name":     "Name", "addNew": "as a new box", "replaces": "replaces %s (restore)", "add": "Add", "reject": "Reject",
-		"restoreHelp": "Restoring gives this box the name, the cards and settings of the old one; the old one stops reporting.",
-		"manage":      "Manage", "serial": "Serial number", "remove": "Remove box", "removeConfirm": "yes, remove",
-		"removeHelp": "The box stops reporting to this server. Backups stay here.",
+		"restoreHelp":      "Restoring gives this box the name, cards, settings and (if kept here) the Spotify login of the old one; the old one stops reporting.",
+		"p.shared_account": "Another box uses the same Spotify account – only one of them can play at a time",
+		"spotifyKept":      "Spotify login kept here (for restoring)",
+		"manage":           "Manage", "serial": "Serial number", "remove": "Remove box", "removeConfirm": "yes, remove",
+		"removeHelp": "The box stops reporting to this server. Backups stay here, a kept Spotify login is deleted.",
 		"m.added":    "Box added. It connects within a few seconds.", "m.rejected": "Request rejected.",
 		"m.exists": "A box with this name exists – choose another name or “replaces”.", "m.badname": "Name: letters, digits and - only (max. 63).",
 		"m.gone": "This request is no longer there (expired or the box asked again).", "m.removed": "Box removed.",
@@ -49,9 +51,11 @@ var pageText = map[string]map[string]string{
 		"waiting": "Box möchte sich verbinden", "waitingKnown": "neu aufgesetzt?", "code": "Code", "from": "von",
 		"waitHelp": "Prüfen, ob die Weboberfläche der Box (Mehr → Server) denselben Code zeigt.",
 		"name":     "Name", "addNew": "als neue Box", "replaces": "ersetzt %s (wiederherstellen)", "add": "Aufnehmen", "reject": "Ablehnen",
-		"restoreHelp": "Wiederherstellen gibt dieser Box Namen, Karten und Einstellungen der alten; die alte meldet sich nicht mehr.",
-		"manage":      "Verwalten", "serial": "Seriennummer", "remove": "Box entfernen", "removeConfirm": "ja, entfernen",
-		"removeHelp": "Die Box meldet sich nicht mehr bei diesem Server. Die Sicherungen bleiben hier.",
+		"restoreHelp":      "Wiederherstellen gibt dieser Box Namen, Karten, Einstellungen und (falls hier gesichert) die Spotify-Anmeldung der alten; die alte meldet sich nicht mehr.",
+		"p.shared_account": "Eine andere Box nutzt dasselbe Spotify-Konto – es kann immer nur eine spielen",
+		"spotifyKept":      "Spotify-Anmeldung hier gesichert (für die Wiederherstellung)",
+		"manage":           "Verwalten", "serial": "Seriennummer", "remove": "Box entfernen", "removeConfirm": "ja, entfernen",
+		"removeHelp": "Die Box meldet sich nicht mehr bei diesem Server. Die Sicherungen bleiben hier, eine gesicherte Spotify-Anmeldung wird gelöscht.",
 		"m.added":    "Box aufgenommen. Sie verbindet sich in wenigen Sekunden.", "m.rejected": "Anfrage abgelehnt.",
 		"m.exists": "Diesen Namen gibt es schon – anderen Namen wählen oder „ersetzt“.", "m.badname": "Name: nur Buchstaben, Ziffern und - (max. 63).",
 		"m.gone": "Diese Anfrage gibt es nicht mehr (abgelaufen oder die Box hat neu gefragt).", "m.removed": "Box entfernt.",
@@ -158,6 +162,7 @@ ul{margin:4px 0;padding-left:18px} details{margin-top:6px} a{color:#1a5fb4}
 {{if .Backups}}<ul>{{range .Backups}}<li><a href="/boxes/{{$name}}/backups/{{.}}">{{backupTime .}}</a></li>{{end}}</ul>{{else}}<p class="muted">{{t "nobackup"}}</p>{{end}}</details>
 <details><summary>{{t "manage"}}</summary>
 {{if .Serial}}<p class="muted">{{t "serial"}}: {{.Serial}}</p>{{end}}
+{{if .Spotify}}<p class="muted">✓ {{t "spotifyKept"}}</p>{{end}}
 <form class="row" method="post" action="/boxes/{{$name}}/remove"><label><input type="checkbox" name="confirm" value="yes" required> {{t "removeConfirm"}}</label><button type="submit">{{t "remove"}}</button></form>
 <p class="muted">{{t "removeHelp"}}</p></details>
 </div>{{end}}

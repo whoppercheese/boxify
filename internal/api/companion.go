@@ -33,6 +33,8 @@ func (s *Server) companionPut(w http.ResponseWriter, r *http.Request) {
 		// Off: no server and no search in the home network. An empty url
 		// without off: search.
 		Off bool `json:"off"`
+		// KeepSpotify: nil keeps the current choice.
+		KeepSpotify *bool `json:"keep_spotify"`
 	}
 	if err := decode(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
@@ -44,6 +46,13 @@ func (s *Server) companionPut(w http.ResponseWriter, r *http.Request) {
 		set.Token = "" // a token belongs to one server: pair with the new one
 	}
 	set.Off = req.Off && set.URL == ""
+	set.KeepSpotify = cur.KeepSpotify
+	if req.KeepSpotify != nil {
+		set.KeepSpotify = *req.KeepSpotify
+	}
+	if set.URL == cur.URL && set.Token == cur.Token {
+		set.RestorePending = cur.RestorePending
+	}
 	if set.URL == "" && !set.Off {
 		set.Rejected = cur.Rejected // searching again: still skip that one
 	}
@@ -58,7 +67,9 @@ func (s *Server) companionPut(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	s.Companion.ResetPairing()
+	if set.URL != cur.URL || set.Token != cur.Token || set.Off != cur.Off {
+		s.Companion.ResetPairing() // a new code / search right away
+	}
 	if s.Companion.Wake != nil {
 		select {
 		case s.Companion.Wake <- struct{}{}:
