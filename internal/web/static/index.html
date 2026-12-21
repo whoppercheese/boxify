@@ -122,6 +122,19 @@
       <h2>Spotify</h2>
       <div id="spotify-status"></div>
     </div>
+    <div class="card" id="companion-card" hidden>
+      <h2 data-i18n="companion">Server</h2>
+      <p class="muted small" data-i18n="companionHelp">Optional: a boxify server shows the box's status and keeps backups of cards and settings.</p>
+      <div id="companion-status" class="small"></div>
+      <form id="companion-form" class="form">
+        <label><span data-i18n="companionURL">Server address</span><input name="url" type="url" inputmode="url" placeholder="http://server:8090" autocomplete="off" maxlength="200"></label>
+        <label><span data-i18n="companionToken">Token</span><input name="token" type="password" autocomplete="off" maxlength="200"></label>
+        <div class="row wrap">
+          <button class="primary" type="submit" data-i18n="save">Save</button>
+          <button type="button" id="companion-off" data-i18n="companionOff">Switch off</button>
+        </div>
+      </form>
+    </div>
     <div class="card">
       <h2 data-i18n="backup">Backup</h2>
       <p class="muted small" data-i18n="backupHelp">Cards and settings as a JSON file.</p>

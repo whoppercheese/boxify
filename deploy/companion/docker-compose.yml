@@ -1,0 +1,19 @@
+# boxify companion (optional server for boxify boxes).
+#   cp .env.example .env   # then set the box tokens
+#   docker compose up -d --build
+services:
+  companion:
+    build:
+      context: ../..
+      dockerfile: deploy/companion/Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${PORT:-8090}:8090"
+    volumes:
+      - data:/data
+
+volumes:
+  data:

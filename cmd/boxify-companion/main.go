@@ -1,0 +1,100 @@
+// boxify-companion is the optional server for boxify boxes: it receives
+// heartbeats and backups and shows a read-only status page. The boxes work
+// without it.
+//
+// Configuration (environment):
+//
+//	BOXIFY_BOXES      name=token,name2=token2 (one token per box, 16+ characters)
+//	BOXIFY_DATA       data directory (default /data)
+//	BOXIFY_LISTEN     listen address (default :8090)
+//	BOXIFY_PASSWORD   optional password for the status page (HTTP basic auth)
+//	BOXIFY_KEEP       backups kept per box (default 50)
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/whoppercheese/boxify/internal/companion"
+)
+
+var version = "dev"
+
+func main() {
+	if len(os.Args) > 1 && os.Args[1] == "version" {
+		fmt.Println(version)
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" { // for Docker (no curl in the image)
+		resp, err := http.Get("http://127.0.0.1" + listenPort() + "/healthz")
+		if err != nil || resp.StatusCode != 200 {
+			os.Exit(1)
+		}
+		return
+	}
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+}
+
+func env(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+func listenPort() string {
+	l := env("BOXIFY_LISTEN", ":8090")
+	for i := len(l) - 1; i >= 0; i-- {
+		if l[i] == ':' {
+			return l[i:]
+		}
+	}
+	return ":8090"
+}
+
+func run() error {
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	tokens, err := companion.ParseBoxes(os.Getenv("BOXIFY_BOXES"))
+	if err != nil {
+		return fmt.Errorf("BOXIFY_BOXES: %w", err)
+	}
+	if len(tokens) == 0 {
+		log.Warn("no boxes configured (BOXIFY_BOXES=name=token)")
+	}
+	keep, _ := strconv.Atoi(env("BOXIFY_KEEP", "50"))
+	dir := env("BOXIFY_DATA", "/data")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return err
+	}
+	s := &companion.Server{Tokens: tokens, Dir: dir, Password: os.Getenv("BOXIFY_PASSWORD"), KeepBackups: keep, Log: log}
+	srv := &http.Server{Addr: env("BOXIFY_LISTEN", ":8090"), Handler: s.Handler(), ReadHeaderTimeout: 5 * time.Second}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		sctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		srv.Shutdown(sctx)
+	}()
+	names := make([]string, 0, len(tokens))
+	for _, n := range tokens {
+		names = append(names, n)
+	}
+	log.Info("boxify-companion started", "version", version, "listen", srv.Addr, "boxes", names, "password", s.Password != "")
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}

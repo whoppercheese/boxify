@@ -20,18 +20,22 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/whoppercheese/boxify/internal/agent"
 	"github.com/whoppercheese/boxify/internal/api"
+	"github.com/whoppercheese/boxify/internal/companion"
 	"github.com/whoppercheese/boxify/internal/config"
 	"github.com/whoppercheese/boxify/internal/librespot"
+	"github.com/whoppercheese/boxify/internal/logring"
 	"github.com/whoppercheese/boxify/internal/network"
 	"github.com/whoppercheese/boxify/internal/phoniebox"
 	"github.com/whoppercheese/boxify/internal/reader"
 	"github.com/whoppercheese/boxify/internal/sound"
 	"github.com/whoppercheese/boxify/internal/store"
+	"github.com/whoppercheese/boxify/internal/sysinfo"
 	"github.com/whoppercheese/boxify/internal/web"
 )
 
@@ -61,7 +65,8 @@ func run(args []string) error {
 	cfgPath := fs.String("config", "/etc/boxify/agent.yaml", "config file")
 	fs.Parse(args)
 
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	ring := logring.New(20) // recent warnings/errors for the companion
+	log := slog.New(ring.Handler(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}), slog.LevelWarn))
 	cfg, err := config.Load(*cfgPath)
 	if err != nil {
 		return err
@@ -106,9 +111,26 @@ func run(args []string) error {
 		go setup.Start(ctx, 2*time.Minute)
 	}
 
+	compFile := &companion.SettingsFile{Path: filepath.Join(cfg.DataDir, "companion.json")}
+	comp := &companion.Client{
+		Settings: func() companion.Settings {
+			if s := compFile.Load(); s.URL != "" {
+				return s
+			}
+			return companion.Settings{URL: cfg.Companion.URL, Token: cfg.Companion.Token}
+		},
+		Collect: func(ctx context.Context) companion.Heartbeat { return collect(ctx, cfg, ag, st, lr, setup, ring) },
+		Backup:  func() any { return st.Export() },
+		HTTP:    &http.Client{Timeout: 15 * time.Second},
+		Log:     log,
+		Wake:    make(chan struct{}, 1),
+	}
+	go comp.Run(ctx, 30*time.Second)
+
 	srv := &http.Server{
-		Addr:              cfg.Listen,
-		Handler:           (&api.Server{Agent: ag, Store: st, Spotify: lr, PIN: cfg.PIN, Version: version, UI: web.Handler(), Setup: setup, Log: log}).Handler(),
+		Addr: cfg.Listen,
+		Handler: (&api.Server{Agent: ag, Store: st, Spotify: lr, PIN: cfg.PIN, Version: version, UI: web.Handler(), Setup: setup, Log: log,
+			Companion: comp, CompanionSettings: compFile}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {
@@ -126,6 +148,46 @@ func run(args []string) error {
 	srv.Shutdown(sctx)
 	log.Info("boxify-agent stopped")
 	return nil
+}
+
+// collect gathers the heartbeat for the companion.
+func collect(ctx context.Context, cfg config.Config, ag *agent.Agent, st *store.Store, lr *librespot.Client, setup *network.Setup, ring *logring.Ring) companion.Heartbeat {
+	s := ag.State()
+	hb := companion.Heartbeat{
+		Box: cfg.BoxName, Time: time.Now().UTC(), AgentVersion: version, ImageVersion: sysinfo.ImageVersion(),
+		UptimeSeconds:   int64(sysinfo.Uptime().Seconds()),
+		SpotifyLoggedIn: s.LoggedIn, Playing: s.Playing && !s.Paused, ActiveCard: s.ActiveCard, Track: s.TrackName,
+		Cards: len(st.Cards()),
+	}
+	if v, ok := sysinfo.Throttled(ctx); ok {
+		hb.Throttled = fmt.Sprintf("0x%x", v)
+		hb.UnderVoltageNow = v&companion.ThrottleUnderVoltageNow != 0
+		hb.UnderVoltageSinceBoot = v&companion.ThrottleUnderVoltageBoot != 0
+	}
+	if t, ok := sysinfo.TempC(); ok {
+		hb.TempC = t
+	}
+	sctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if ls, err := lr.Status(sctx); err == nil {
+		hb.SpotifyUser = ls.Username
+	}
+	if setup != nil && setup.Ready() {
+		if ns, err := setup.M.Status(sctx); err == nil && ns.State == "connected" {
+			hb.WLAN = ns.Connection
+			if saved, err := setup.M.Saved(sctx); err == nil {
+				for _, n := range saved {
+					if n.Name == ns.Connection && n.SSID != "" {
+						hb.WLAN = n.SSID
+					}
+				}
+			}
+		}
+	}
+	for _, e := range ring.Entries() {
+		hb.Errors = append(hb.Errors, companion.LogEntry{Time: e.Time.UTC(), Level: e.Level.String(), Msg: e.Msg})
+	}
+	return hb
 }
 
 // cardCmd simulates a card via the local API (dev client, tests).

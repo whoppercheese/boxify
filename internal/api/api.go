@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/whoppercheese/boxify/internal/agent"
+	"github.com/whoppercheese/boxify/internal/companion"
 	"github.com/whoppercheese/boxify/internal/librespot"
 	"github.com/whoppercheese/boxify/internal/network"
 	"github.com/whoppercheese/boxify/internal/store"
@@ -32,6 +33,9 @@ type Server struct {
 	// Setup manages WLAN and the setup hotspot; nil when not available.
 	Setup *network.Setup
 	Log   *slog.Logger
+	// Optional companion client and its settings (web UI section "Server").
+	Companion         *companion.Client
+	CompanionSettings *companion.SettingsFile
 	// LeaveDelay: how long the setup hotspot stays up after a network was
 	// added, so the answer reaches the phone (default 2 s).
 	LeaveDelay time.Duration
@@ -69,6 +73,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/wifi", s.wifiAdd)
 	mux.HandleFunc("DELETE /api/v1/wifi/{name}", s.wifiDelete)
 	mux.HandleFunc("POST /api/v1/wifi/setup", s.wifiOpenSetup)
+	mux.HandleFunc("GET /api/v1/companion", s.companionGet)
+	mux.HandleFunc("PUT /api/v1/companion", s.companionPut)
 	if s.UI != nil {
 		mux.Handle("GET /", s.UI)
 	}

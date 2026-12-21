@@ -38,6 +38,11 @@ const I18N = {
     wifiSetupWhy: "The box can't find any of its saved WLANs, so it opened its own WLAN “{n}”. Add the WLAN available here.",
     wifiSavedInRange: "in range – password changed?", wifiSavedAway: "not in range", wifiInUse: "in use",
     wifiOpen: "open", wifiKnownHint: "This WLAN is already saved. Saving replaces its password.", wifiUpdate: "Update password",
+    companion: "Server", companionHelp: "Optional: a boxify server shows the box's status and keeps backups of cards and settings.",
+    companionURL: "Server address", companionToken: "Token", companionOff: "Switch off",
+    companionTokenSet: "set – leave empty to keep", companionNone: "Not connected to a server.",
+    companionOK: "Connected – last contact {t}.", companionBackup: "Last backup: {t}.", companionErr: "Server not reachable: {e}",
+    companionWait: "Saved, contacting the server …",
     wifiSetupOpenTitle: "Set up the box somewhere else", wifiSetupOpen: "Open setup WLAN now",
     wifiSetupOpenHint: "The box leaves this WLAN and opens “{n}” (password: the one in the box's settings, default boxify-setup). If nobody uses the setup page for 3 minutes, it returns to its saved WLANs.",
     wifiSetupOpenConfirm: "The box leaves the current WLAN now and this page loses the connection. Continue?",
@@ -81,6 +86,11 @@ const I18N = {
     wifiSetupWhy: "Die Box findet keins ihrer gespeicherten WLANs und hat deshalb ein eigenes WLAN „{n}“ geöffnet. Trag hier das WLAN ein, das es hier gibt.",
     wifiSavedInRange: "in Reichweite – Passwort geändert?", wifiSavedAway: "nicht in Reichweite", wifiInUse: "verbunden",
     wifiOpen: "offen", wifiKnownHint: "Dieses WLAN ist schon gespeichert. Speichern ersetzt das Passwort.", wifiUpdate: "Passwort aktualisieren",
+    companion: "Server", companionHelp: "Optional: Ein boxify-Server zeigt den Zustand der Box und bewahrt Sicherungen der Karten und Einstellungen auf.",
+    companionURL: "Server-Adresse", companionToken: "Token", companionOff: "Ausschalten",
+    companionTokenSet: "gesetzt – leer lassen zum Behalten", companionNone: "Mit keinem Server verbunden.",
+    companionOK: "Verbunden – zuletzt gemeldet {t}.", companionBackup: "Letzte Sicherung: {t}.", companionErr: "Server nicht erreichbar: {e}",
+    companionWait: "Gespeichert, melde mich beim Server …",
     wifiSetupOpenTitle: "Box woanders einrichten", wifiSetupOpen: "Einrichtungs-WLAN jetzt öffnen",
     wifiSetupOpenHint: "Die Box verlässt dieses WLAN und öffnet „{n}“ (Passwort wie in den Box-Einstellungen, Standard boxify-setup). Benutzt 3 Minuten lang niemand die Einrichtungsseite, kehrt sie zu ihren gespeicherten WLANs zurück.",
     wifiSetupOpenConfirm: "Die Box verlässt jetzt das aktuelle WLAN, diese Seite verliert die Verbindung. Weiter?",
@@ -558,7 +568,45 @@ async function loadSpotify() {
 async function loadMore() {
   loadWifi();
   loadSpotify();
+  loadCompanion();
 }
+
+// ------------------------------------------------------------------ companion (optional server)
+function clock(iso) {
+  const d = new Date(iso);
+  return isNaN(d) || d.getFullYear() < 2000 ? "" : d.toLocaleString(LANG === "de" ? "de-DE" : undefined, { dateStyle: "short", timeStyle: "short" });
+}
+async function loadCompanion() {
+  let c;
+  try { c = await api("GET", "/companion"); } catch (e) { return; }
+  $("#companion-card").hidden = !c.available;
+  if (!c.available) return;
+  const f = $("#companion-form");
+  if (document.activeElement !== f.url) f.url.value = c.url || "";
+  f.token.value = "";
+  f.token.placeholder = c.token_set ? t("companionTokenSet") : "";
+  $("#companion-off").hidden = !c.url;
+  const st = c.status || {}, box = $("#companion-status");
+  if (!c.url) box.replaceChildren(el("p", { class: "muted" }, t("companionNone")));
+  else if (st.last_error) box.replaceChildren(el("p", { class: "error" }, t("companionErr", { e: st.last_error })));
+  else if (clock(st.last_contact)) box.replaceChildren(el("p", {}, t("companionOK", { t: clock(st.last_contact) })),
+    clock(st.last_backup) ? el("p", { class: "muted" }, t("companionBackup", { t: clock(st.last_backup) })) : null);
+  else box.replaceChildren(el("p", { class: "muted" }, t("companionWait")));
+}
+async function saveCompanion(body) {
+  try {
+    await api("PUT", "/companion", body);
+    toast(t("saved"));
+    loadCompanion(); setTimeout(loadCompanion, 2500);
+  } catch (e) { toast(t("errorPrefix") + e.message); }
+}
+$("#companion-form").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const f = ev.target, body = { url: f.url.value.trim() };
+  if (f.token.value.trim()) body.token = f.token.value.trim();
+  saveCompanion(body);
+});
+$("#companion-off").addEventListener("click", () => saveCompanion({ url: "" }));
 $("#btn-export").addEventListener("click", async ev => {
   if (!pin) return; // plain link works without PIN
   ev.preventDefault();

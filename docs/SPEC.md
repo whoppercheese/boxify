@@ -208,7 +208,7 @@ Importer (CLI and web UI upload of a tarball/SSH):
 1. **box-agent core** (reader interface, card logic, commands, volume, resume, sounds, local API) + mock + CI.
 2. **Web UI** on the box + importer.
 3. **Box system:** provisioning, read-only + `/data`, time handling, WLAN list + setup mode, boot time.
-4. **Companion:** probe, notifications, status, backups, updates, central login if the spike says yes.
+4. **Companion:** status and backups ([COMPANION.md](COMPANION.md)), then notifications, probe, updates, central login if the spike says yes.
 5. **Switch-over** of the real box on a second SD card; old card stays as fallback.
 
 ## 14. Risks and open questions

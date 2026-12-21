@@ -29,6 +29,15 @@ type Config struct {
 	ShutdownCommand []string `yaml:"shutdown_command"`
 
 	Network Network `yaml:"network"`
+
+	// Optional companion server. Usually set in the web UI (stored on the
+	// data partition); these values are used when nothing is set there.
+	Companion Companion `yaml:"companion"`
+}
+
+type Companion struct {
+	URL   string `yaml:"url"`
+	Token string `yaml:"token"`
 }
 
 type Network struct {

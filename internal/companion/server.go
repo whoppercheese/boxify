@@ -1,0 +1,297 @@
+package companion
+
+import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Server is the companion: it receives heartbeats and backups from boxes and
+// shows them on a read-only status page. It never changes a box.
+type Server struct {
+	// Tokens maps a box's token to its name (BOXIFY_BOXES="name=token,…").
+	Tokens map[string]string
+	// Dir holds boxes/<name>/status.json and boxes/<name>/backups/*.json.
+	Dir string
+	// Password protects the status page and backup downloads (HTTP basic
+	// auth, any user name). Empty: open, for a LAN.
+	Password string
+	// KeepBackups is the number of backups kept per box (default 50).
+	KeepBackups int
+	Log         *slog.Logger
+	Now         func() time.Time
+
+	mu sync.Mutex
+}
+
+// Record is a box's last heartbeat as stored by the companion.
+type Record struct {
+	Heartbeat
+	Received time.Time `json:"received"`
+	Remote   string    `json:"remote,omitempty"`
+}
+
+var boxNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,62}$`)
+
+// ParseBoxes reads "name=token,name2=token2" into a token → name map.
+func ParseBoxes(s string) (map[string]string, error) {
+	m := map[string]string{}
+	for _, part := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == '\n' || r == ' ' }) {
+		name, token, ok := strings.Cut(part, "=")
+		if !ok || !boxNameRE.MatchString(name) || len(token) < 16 {
+			return nil, fmt.Errorf("box %q: want name=token with a token of at least 16 characters", name)
+		}
+		if _, dup := m[token]; dup {
+			return nil, fmt.Errorf("box %q: token used twice", name)
+		}
+		m[token] = name
+	}
+	return m, nil
+}
+
+func (s *Server) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+func (s *Server) log() *slog.Logger {
+	if s.Log != nil {
+		return s.Log
+	}
+	return slog.Default()
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok\n") })
+	mux.HandleFunc("POST /api/v1/heartbeat", s.box(s.heartbeat))
+	mux.HandleFunc("PUT /api/v1/backup", s.box(s.backup))
+	mux.HandleFunc("GET /api/v1/boxes", s.admin(s.listJSON))
+	mux.HandleFunc("GET /boxes/{box}/backups/{file}", s.admin(s.download))
+	mux.HandleFunc("GET /{$}", s.admin(s.page))
+	return mux
+}
+
+// box authenticates a box by its bearer token.
+func (s *Server) box(h func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		name := ""
+		if ok {
+			for t, n := range s.Tokens {
+				if subtle.ConstantTimeCompare([]byte(t), []byte(tok)) == 1 {
+					name = n
+				}
+			}
+		}
+		if name == "" {
+			http.Error(w, "unknown box token", http.StatusUnauthorized)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		h(w, r, name)
+	}
+}
+
+func (s *Server) admin(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.Password != "" {
+			_, pw, ok := r.BasicAuth()
+			if !ok || subtle.ConstantTimeCompare([]byte(pw), []byte(s.Password)) != 1 {
+				w.Header().Set("WWW-Authenticate", `Basic realm="boxify"`)
+				http.Error(w, "password required", http.StatusUnauthorized)
+				return
+			}
+		}
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+		h(w, r)
+	}
+}
+
+func (s *Server) boxDir(name string) string { return filepath.Join(s.Dir, "boxes", name) }
+
+func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, name string) {
+	var hb Heartbeat
+	if err := json.NewDecoder(r.Body).Decode(&hb); err != nil {
+		http.Error(w, "bad heartbeat: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	hb.Box = name // the token decides, not the box
+	if len(hb.Errors) > 50 {
+		hb.Errors = hb.Errors[len(hb.Errors)-50:]
+	}
+	rec := Record{Heartbeat: hb, Received: s.now().UTC(), Remote: r.RemoteAddr}
+	if err := s.writeJSON(filepath.Join(s.boxDir(name), "status.json"), rec); err != nil {
+		s.log().Error("store heartbeat", "box", name, "err", err)
+		http.Error(w, "storage error", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) backup(w http.ResponseWriter, r *http.Request, name string) {
+	b, err := io.ReadAll(r.Body)
+	if err != nil || !json.Valid(b) {
+		http.Error(w, "backup must be JSON", http.StatusBadRequest)
+		return
+	}
+	dir := filepath.Join(s.boxDir(name), "backups")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	files, _ := backupFiles(dir)
+	if len(files) > 0 {
+		if last, err := os.ReadFile(filepath.Join(dir, files[len(files)-1])); err == nil && sha256.Sum256(last) == sha256.Sum256(b) {
+			w.WriteHeader(http.StatusNoContent) // unchanged
+			return
+		}
+	}
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		http.Error(w, "storage error", http.StatusInternalServerError)
+		return
+	}
+	file := s.now().UTC().Format("20060102T150405Z") + ".json"
+	if err := writeFileAtomic(filepath.Join(dir, file), b); err != nil {
+		s.log().Error("store backup", "box", name, "err", err)
+		http.Error(w, "storage error", http.StatusInternalServerError)
+		return
+	}
+	keep := s.KeepBackups
+	if keep <= 0 {
+		keep = 50
+	}
+	files = append(files, file)
+	for len(files) > keep {
+		os.Remove(filepath.Join(dir, files[0]))
+		files = files[1:]
+	}
+	s.log().Info("backup stored", "box", name, "file", file, "bytes", len(b))
+	w.WriteHeader(http.StatusCreated)
+}
+
+func backupFiles(dir string) ([]string, error) {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range ents {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".json") {
+			out = append(out, e.Name())
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// BoxView is one box on the status page.
+type BoxView struct {
+	Name     string
+	Seen     bool
+	Record   Record
+	Problems []string
+	Backups  []string // newest first
+}
+
+func (s *Server) boxes() []BoxView {
+	names := map[string]bool{}
+	for _, n := range s.Tokens {
+		names[n] = true
+	}
+	var out []BoxView
+	for n := range names {
+		v := BoxView{Name: n}
+		if b, err := os.ReadFile(filepath.Join(s.boxDir(n), "status.json")); err == nil && json.Unmarshal(b, &v.Record) == nil {
+			v.Seen = true
+			v.Problems = Problems(v.Record)
+		}
+		files, _ := backupFiles(filepath.Join(s.boxDir(n), "backups"))
+		for i := len(files) - 1; i >= 0; i-- {
+			v.Backups = append(v.Backups, files[i])
+		}
+		out = append(out, v)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// Problems lists what a parent should look at, from the last heartbeat.
+func Problems(r Record) []string {
+	var p []string
+	if !r.SpotifyLoggedIn {
+		p = append(p, "spotify")
+	}
+	if r.UnderVoltageNow {
+		p = append(p, "undervoltage_now")
+	} else if r.UnderVoltageSinceBoot {
+		p = append(p, "undervoltage")
+	}
+	if r.TempC >= 75 {
+		p = append(p, "hot")
+	}
+	for _, e := range r.Errors {
+		if e.Level == "ERROR" && r.Received.Sub(e.Time) < 24*time.Hour {
+			p = append(p, "errors")
+			break
+		}
+	}
+	return p
+}
+
+func (s *Server) listJSON(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(s.boxes())
+}
+
+func (s *Server) download(w http.ResponseWriter, r *http.Request) {
+	box, file := r.PathValue("box"), r.PathValue("file")
+	known := false
+	for _, n := range s.Tokens {
+		known = known || n == box
+	}
+	if !known || !regexp.MustCompile(`^\d{8}T\d{6}Z\.json$`).MatchString(file) {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="boxify-%s-%s"`, box, file))
+	http.ServeFile(w, r, filepath.Join(s.boxDir(box), "backups", file))
+}
+
+func (s *Server) writeJSON(path string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return err
+	}
+	return writeFileAtomic(path, b)
+}
+
+func writeFileAtomic(path string, b []byte) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o640); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
+		return errors.Join(err)
+	}
+	return nil
+}
