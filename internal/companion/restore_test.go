@@ -157,7 +157,7 @@ func TestSpotifyLogoutDeletesOnServer(t *testing.T) {
 	if s.hasSpotify("kinderzimmer") {
 		t.Fatal("still on the server after logout")
 	}
-	c.Once(ctx) // nothing more to do
+	c.Once(ctx)                                             // nothing more to do
 	cur = []byte(strings.Replace(state, "kid", "other", 1)) // new account
 	c.Once(ctx)
 	b, _ := os.ReadFile(s.spotifyFile("kinderzimmer"))
