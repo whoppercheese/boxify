@@ -86,7 +86,7 @@ password (if set) and a same-origin check.
 - **How**: the server keeps the group's library. Each card carries the time
   of its last change; a deletion is kept as a *tombstone* with its time.
   - A box sends its changes right away and asks for news every minute (while
-    sync is on; otherwise every 5 minutes as now).
+    sync is on, like the heartbeat).
   - Per card the newest change wins. Because deletions are kept with their
     time, a box that was off cannot bring a deleted card back.
   - A box that joins a group with cards of its own is **merged**: cards only
