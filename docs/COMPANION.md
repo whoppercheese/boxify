@@ -13,8 +13,12 @@ What it does now:
   same JSON as *More → Backup → Export*). The companion keeps the last 50 per
   box; download one and import it on the box (or a new box) in the web UI.
 
-Planned (see issue #5): webhook notifications, a nightly playback probe,
-updates for the agent, central Spotify login.
+- **Notifications** (optional): a webhook when a box has a problem – Spotify
+  login missing, undervoltage, very warm – repeated while it lasts and a
+  message when it is fine again.
+
+Planned (see issue #5): a nightly playback probe, updates for the agent,
+central Spotify login.
 
 ## How it works
 
@@ -48,11 +52,53 @@ Settings in `.env`:
 | `BOXIFY_PASSWORD` | optional password for the status page and backup downloads (any user name) |
 | `PORT` | port on the host (default 8090) |
 | `BOXIFY_KEEP` | backups kept per box (default 50) |
+| `BOXIFY_WEBHOOK_URL` | optional: notifications go here as JSON POST |
+| `BOXIFY_PAGE_URL` | optional: link to the status page in notifications |
+| `BOXIFY_LANG` | language of notifications: `de` or `en` (default `en`) |
 
 Data (status and backups) lives in the Docker volume `data`.
 
 Without Docker: `go build ./cmd/boxify-companion` and run it with the same
 environment variables (`BOXIFY_DATA` sets the data directory).
+
+## Notifications
+
+With `BOXIFY_WEBHOOK_URL` set, the companion sends a JSON POST:
+
+```json
+{"title": "boxify: kinderzimmer", "message": "Spotify login missing. …",
+ "severity": "warning", "box": "kinderzimmer", "problem": "spotify",
+ "state": "problem", "url": "http://homeserver:8090/"}
+```
+
+- `problem`: `spotify` (login missing), `undervoltage_now`, `undervoltage`
+  (since start), `hot` (75 °C or more).
+- A problem must show up in two reports in a row (about 5 minutes) before it
+  is sent – right after a start Spotify is not logged in yet.
+- Repeated every 6 hours while it lasts (undervoltage: once a day), and a
+  message with `state: resolved` (`severity: info`) when it is fine again.
+  The state survives restarts of the companion.
+- A box that is switched off is not a problem and sends nothing.
+- **Send test message** on the status page checks the webhook.
+
+Home Assistant: create an automation with a *Webhook* trigger (POST, local
+only) and send it to your phone:
+
+```yaml
+triggers:
+  - trigger: webhook
+    webhook_id: !secret boxify_webhook   # or the generated ID
+    allowed_methods: [POST]
+    local_only: true
+actions:
+  - action: notify.mobile_app_YOUR_PHONE
+    data:
+      title: "{{ trigger.json.title }}"
+      message: "{{ trigger.json.message }}"
+```
+
+`BOXIFY_WEBHOOK_URL=http://homeassistant.local:8123/api/webhook/<id>`.
+Node-RED, ntfy (via a small flow) and others work the same way.
 
 ## Connect a box
 

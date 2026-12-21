@@ -1,6 +1,7 @@
 package companion
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
@@ -30,8 +31,10 @@ type Server struct {
 	Password string
 	// KeepBackups is the number of backups kept per box (default 50).
 	KeepBackups int
-	Log         *slog.Logger
-	Now         func() time.Time
+	// Notify sends webhooks about problems (optional).
+	Notify *Notifier
+	Log    *slog.Logger
+	Now    func() time.Time
 
 	mu sync.Mutex
 }
@@ -83,6 +86,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/boxes", s.admin(s.listJSON))
 	mux.HandleFunc("GET /boxes/{box}/backups/{file}", s.admin(s.download))
 	mux.HandleFunc("GET /{$}", s.admin(s.page))
+	mux.HandleFunc("POST /notify-test", s.admin(s.notifyTest))
 	return mux
 }
 
@@ -139,6 +143,9 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, name string) 
 		s.log().Error("store heartbeat", "box", name, "err", err)
 		http.Error(w, "storage error", http.StatusInternalServerError)
 		return
+	}
+	if s.Notify != nil {
+		go s.Notify.Update(context.Background(), rec, rec.Received) // the box does not wait for the webhook
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -18,8 +19,10 @@ var pageText = map[string]map[string]string{
 		"p.undervoltage_now": "Undervoltage right now – power supply or cable too weak",
 		"p.undervoltage":     "Undervoltage since start – power supply or cable too weak",
 		"p.hot":              "Very warm", "p.errors": "Errors in the last 24 h (see below)",
-		"hint": "Boxes report every 5 minutes while switched on. A box that is off simply does not report.",
-		"none": "No boxes configured. Set BOXIFY_BOXES=name=token.",
+		"hint":   "Boxes report every 5 minutes while switched on. A box that is off simply does not report.",
+		"none":   "No boxes configured. Set BOXIFY_BOXES=name=token.",
+		"notify": "Notifications", "notifyOn": "Problems are sent to the webhook.", "notifyOff": "Off (set BOXIFY_WEBHOOK_URL).",
+		"notifyTest": "Send test message", "testOK": "Test message sent.", "testErr": "Test message failed: ",
 	},
 	"de": {
 		"title": "boxify – Boxen", "never": "hat sich noch nie gemeldet", "seen": "zuletzt gemeldet", "ago": "",
@@ -30,8 +33,10 @@ var pageText = map[string]map[string]string{
 		"p.undervoltage_now": "Gerade Unterspannung – Netzteil oder Kabel zu schwach",
 		"p.undervoltage":     "Unterspannung seit dem Start – Netzteil oder Kabel zu schwach",
 		"p.hot":              "Sehr warm", "p.errors": "Fehler in den letzten 24 h (siehe unten)",
-		"hint": "Eingeschaltete Boxen melden sich alle 5 Minuten. Eine ausgeschaltete Box meldet sich einfach nicht.",
-		"none": "Keine Boxen eingetragen. BOXIFY_BOXES=name=token setzen.",
+		"hint":   "Eingeschaltete Boxen melden sich alle 5 Minuten. Eine ausgeschaltete Box meldet sich einfach nicht.",
+		"none":   "Keine Boxen eingetragen. BOXIFY_BOXES=name=token setzen.",
+		"notify": "Benachrichtigungen", "notifyOn": "Probleme werden an den Webhook geschickt.", "notifyOff": "Aus (BOXIFY_WEBHOOK_URL setzen).",
+		"notifyTest": "Testmeldung senden", "testOK": "Testmeldung verschickt.", "testErr": "Testmeldung fehlgeschlagen: ",
 	},
 }
 
@@ -115,6 +120,10 @@ ul{margin:4px 0;padding-left:18px} details{margin-top:6px} a{color:#1a5fb4}
 {{$name := .Name}}<details><summary>{{t "backups"}} ({{len .Backups}})</summary>
 {{if .Backups}}<ul>{{range .Backups}}<li><a href="/boxes/{{$name}}/backups/{{.}}">{{backupTime .}}</a></li>{{end}}</ul>{{else}}<p class="muted">{{t "nobackup"}}</p>{{end}}</details>
 </div>{{end}}
+<div class="box"><h2>{{t "notify"}}</h2>
+{{if .Test}}<div class="prob">{{if eq .Test "ok"}}{{t "testOK"}}{{else}}{{t "testErr"}}{{.Test}}{{end}}</div>{{end}}
+{{if .Notify}}<p class="muted">{{t "notifyOn"}}</p><form method="post" action="/notify-test"><button type="submit">{{t "notifyTest"}}</button></form>
+{{else}}<p class="muted">{{t "notifyOff"}}</p>{{end}}</div>
 </body></html>`))
 
 func (s *Server) page(w http.ResponseWriter, r *http.Request) {
@@ -133,7 +142,19 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 		},
 	})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := tm.Execute(w, map[string]any{"Lang": l, "Boxes": s.boxes()}); err != nil {
+	test := r.URL.Query().Get("test")
+	if len(test) > 200 {
+		test = test[:200]
+	}
+	if err := tm.Execute(w, map[string]any{"Lang": l, "Boxes": s.boxes(), "Notify": s.Notify != nil && s.Notify.URL != "", "Test": test}); err != nil {
 		s.log().Error("status page", "err", err)
 	}
+}
+
+func (s *Server) notifyTest(w http.ResponseWriter, r *http.Request) {
+	res := "ok"
+	if err := s.Notify.Test(r.Context()); err != nil {
+		res = err.Error()
+	}
+	http.Redirect(w, r, "/?test="+url.QueryEscape(res), http.StatusSeeOther)
 }

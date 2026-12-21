@@ -9,6 +9,9 @@
 //	BOXIFY_LISTEN     listen address (default :8090)
 //	BOXIFY_PASSWORD   optional password for the status page (HTTP basic auth)
 //	BOXIFY_KEEP       backups kept per box (default 50)
+//	BOXIFY_WEBHOOK_URL  optional: JSON POST on problems (Home Assistant, Node-RED, …)
+//	BOXIFY_PAGE_URL   optional: link to the status page in notifications
+//	BOXIFY_LANG       language of notifications: de or en (default en)
 package main
 
 import (
@@ -19,6 +22,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"syscall"
 	"time"
@@ -78,6 +82,10 @@ func run() error {
 		return err
 	}
 	s := &companion.Server{Tokens: tokens, Dir: dir, Password: os.Getenv("BOXIFY_PASSWORD"), KeepBackups: keep, Log: log}
+	if u := os.Getenv("BOXIFY_WEBHOOK_URL"); u != "" {
+		s.Notify = &companion.Notifier{URL: u, PageURL: os.Getenv("BOXIFY_PAGE_URL"), Lang: env("BOXIFY_LANG", "en"),
+			State: filepath.Join(dir, "notify.json"), Log: log}
+	}
 	srv := &http.Server{Addr: env("BOXIFY_LISTEN", ":8090"), Handler: s.Handler(), ReadHeaderTimeout: 5 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -92,7 +100,7 @@ func run() error {
 	for _, n := range tokens {
 		names = append(names, n)
 	}
-	log.Info("boxify-companion started", "version", version, "listen", srv.Addr, "boxes", names, "password", s.Password != "")
+	log.Info("boxify-companion started", "version", version, "listen", srv.Addr, "boxes", names, "password", s.Password != "", "webhook", s.Notify != nil)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
