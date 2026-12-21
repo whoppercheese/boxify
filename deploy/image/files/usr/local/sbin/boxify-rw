@@ -4,6 +4,7 @@
 # boxify-rw      – show the state
 set -e
 CMDLINE=/boot/firmware/cmdline.txt
+case "${1:-}" in on|off) mount -o remount,rw /boot/firmware ;; esac # read-only in fstab
 now() { grep -q 'overlayroot=tmpfs' /proc/cmdline && echo read-only || echo writable; }
 case "${1:-}" in
   on)  sed -i 's/overlayroot=[^ ]* *//' "$CMDLINE"; sync; echo "writable after reboot"; systemctl reboot ;;

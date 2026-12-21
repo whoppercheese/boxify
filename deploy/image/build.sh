@@ -128,6 +128,10 @@ echo "$VERSION" > "$R/etc/boxify/image-version"
 # checks
 grep -q overlayroot <(in_root lsinitramfs /boot/firmware/initramfs8 2>/dev/null || true) \
   || { echo "overlayroot missing in initramfs8" >&2; exit 1; }
+# boot partition read-only (a power cut leaves FAT dirty otherwise); the few
+# writers (first start, diagnosis, boxify-rw, provision) remount it briefly
+sed -i -E 's#^([^#[:space:]]+[[:space:]]+/boot/firmware[[:space:]]+vfat[[:space:]]+)defaults#\1defaults,ro#' "$R/etc/fstab"
+grep -qE '[[:space:]]/boot/firmware[[:space:]]+vfat[[:space:]]+defaults,ro' "$R/etc/fstab" || { log "fstab: /boot/firmware not made read-only"; exit 1; }
 log "cmdline: $(cat "$R/boot/firmware/cmdline.txt")"
 log "rfkill state in image: $(for f in "$R"/var/lib/systemd/rfkill/*; do [ -e "$f" ] && printf '%s=%s ' "$(basename "$f")" "$(cat "$f")"; done)"
 log "boot partition: $(find "$R/boot/firmware" -maxdepth 1 \( -name '*.txt' -o -name user-data -o -name meta-data -o -name network-config \) -printf '%f ')"

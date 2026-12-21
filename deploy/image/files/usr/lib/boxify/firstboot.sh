@@ -8,6 +8,7 @@ echo "=== boxify first boot $(date -Is)"
 
 CFG=/boot/firmware/boxify.txt
 CMDLINE=/boot/firmware/cmdline.txt
+mount -o remount,rw /boot/firmware 2>/dev/null || true # read-only in fstab
 get() { # value of key in boxify.txt (no shell evaluation)
   [ -f "$CFG" ] || return 0
   sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$CFG" | tail -1 | tr -d '\r' | sed 's/[[:space:]]*$//'

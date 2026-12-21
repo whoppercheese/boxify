@@ -33,5 +33,6 @@ install -d -m 700 -o "$SSH_USER" -g "$SSH_USER" "$home/.ssh"
 printf '%s\n' "$SSH_KEY" > "$home/.ssh/authorized_keys" # only the key from boxify.txt
 chown "$SSH_USER:$SSH_USER" "$home/.ssh/authorized_keys"; chmod 600 "$home/.ssh/authorized_keys"
 printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' > /etc/ssh/sshd_config.d/10-boxify.conf # keys only
-systemctl start ssh.service
+rm -f /etc/ssh/sshd_config.d/rename_user.conf # Raspberry Pi OS banner "SSH may not work until a valid user …"
+systemctl restart ssh.service
 echo "SSH enabled for $SSH_USER (key login only)"

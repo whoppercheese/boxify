@@ -17,6 +17,8 @@ case "$state" in connected:*) [ "$state" != connected:boxify-setup ] && [ "$debu
   journalctl -b --no-pager -o short-monotonic -u boxify-agent -u NetworkManager -u go-librespot -u boxify-firstboot | tail -250
   echo; echo "== whole boot (errors and warnings)"
   journalctl -b --no-pager -o short-monotonic -p warning | tail -150
-} > "$OUT.tmp" 2>&1
-mv -f "$OUT.tmp" "$OUT"
+} > /run/boxify-log.txt 2>&1
+mount -o remount,rw /boot/firmware || exit 1 # read-only in fstab
+cp /run/boxify-log.txt "$OUT"
 sync
+mount -o remount,ro /boot/firmware

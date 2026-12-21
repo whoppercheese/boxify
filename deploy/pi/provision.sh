@@ -30,6 +30,10 @@ AUDIO="${AUDIO:-hifiberry-dac}"
 DATA_DIR="${DATA_DIR:-/data}"
 SRC="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_TXT=/boot/firmware/config.txt
+# the boxify image mounts the boot partition read-only
+if [ "$MODE" = live ] && findmnt -no OPTIONS /boot/firmware 2>/dev/null | grep -qE '(^|,)ro(,|$)'; then
+  mount -o remount,rw /boot/firmware && trap 'mount -o remount,ro /boot/firmware 2>/dev/null || true' EXIT
+fi
 NEEDS_REBOOT=0
 
 log() { printf '\033[1m[boxify]\033[0m %s\n' "$*"; }
