@@ -55,6 +55,7 @@ type Client struct {
 	spotifySum [32]byte
 	spotifyOK  time.Time
 	spotifyDel bool // deletion on the server done (option off)
+	spotifyOld bool // logged out on the box: delete the copy on the server
 	restored   time.Time
 	lastHB     time.Time
 	syncOn     bool
@@ -292,7 +293,20 @@ func (c *Client) syncSpotify(ctx context.Context, s Settings) error {
 	}
 	b := c.SpotifyState()
 	if b == nil {
-		return nil // not logged in
+		c.mu.Lock()
+		old := c.spotifyOld
+		c.mu.Unlock()
+		if !old {
+			return nil // not logged in
+		}
+		if _, err := c.send(ctx, s, http.MethodDelete, "/api/v1/spotify", nil, nil); err != nil {
+			return err
+		}
+		c.mu.Lock()
+		c.spotifyOld, c.spotifySum, c.spotifyOK = false, [32]byte{}, time.Time{}
+		c.mu.Unlock()
+		c.log().Info("companion: spotify login deleted on the server (logged out on the box)")
+		return nil
 	}
 	sum := sha256.Sum256(b)
 	c.mu.Lock()
@@ -341,6 +355,20 @@ func (c *Client) syncCards(ctx context.Context, s Settings) error {
 	c.lastSync = time.Now()
 	c.mu.Unlock()
 	return nil
+}
+
+// SpotifyLoggedOut: the box forgot its Spotify login. The copy on the
+// server goes right away; a new login is kept again (if the option is on).
+func (c *Client) SpotifyLoggedOut() {
+	c.mu.Lock()
+	c.spotifyOld, c.spotifySum, c.spotifyOK, c.spotifyDel = true, [32]byte{}, time.Time{}, false
+	c.mu.Unlock()
+	if c.Wake != nil {
+		select {
+		case c.Wake <- struct{}{}:
+		default:
+		}
+	}
 }
 
 // discover looks for a server; found: its address is saved and pairing

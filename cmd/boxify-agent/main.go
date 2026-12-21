@@ -162,7 +162,7 @@ func run(args []string) error {
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: (&api.Server{Agent: ag, Store: st, Spotify: lr, PIN: cfg.PIN, Version: version, UI: web.Handler(), Setup: setup, Log: log,
-			Companion: comp, CompanionSettings: compFile}).Handler(),
+			Companion: comp, CompanionSettings: compFile, SpotifyLogout: spotifyLogout(cfg, log)}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {
@@ -280,6 +280,41 @@ func restore(ctx context.Context, cfg config.Config, st *store.Store, ag *agent.
 		}
 	}
 	return errors.New("spotify login: go-librespot did not keep it")
+}
+
+// spotifyLogout returns how to make go-librespot forget its login: the state
+// file keeps only the device ID, go-librespot is restarted and waits for a
+// new pairing.
+func spotifyLogout(cfg config.Config, log *slog.Logger) func(ctx context.Context) error {
+	path := cfg.Librespot.StateFile
+	if path == "" {
+		return nil
+	}
+	return func(ctx context.Context) error {
+		var old struct {
+			DeviceID string `json:"device_id"`
+		}
+		if b, err := os.ReadFile(path); err == nil {
+			_ = json.Unmarshal(b, &old)
+		}
+		empty, _ := json.Marshal(map[string]string{"device_id": old.DeviceID})
+		for try := 0; try < 2; try++ {
+			if err := writeOwned(path, empty, cfg.Librespot.StateOwner); err != nil {
+				return err
+			}
+			if c := cfg.Librespot.RestartCommand; len(c) > 0 {
+				if out, err := exec.CommandContext(ctx, c[0], c[1:]...).CombinedOutput(); err != nil {
+					return fmt.Errorf("restart go-librespot: %v %s", err, out)
+				}
+			}
+			time.Sleep(2 * time.Second)
+			if spotifyState(path) == nil {
+				log.Info("spotify logged out on the box")
+				return nil
+			}
+		}
+		return errors.New("go-librespot kept the login")
+	}
 }
 
 // writeOwned writes a file atomically (mode 0600) owned by user.

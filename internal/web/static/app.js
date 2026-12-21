@@ -24,6 +24,7 @@ const I18N = {
     newCardSeen: "New card {id} detected.", assign: "Assign", play: "Play", edit: "Edit", del: "Delete",
     confirmDelete: "Delete card {id}?", deleted: "Deleted", broken: "not playable",
     pickContent: "Choose something to play (search or paste a link).", searching: "Searching…", noResults: "No results",
+    spotifyLogout: "Log out", spotifyLogoutConfirm: "Log out Spotify on this box? Cards stay. Then pair it again, also with another account.", spotifyLoggedOut: "Logged out.",
     spotifyOk: "Connected as {user}.", spotifyWait: "Not connected. Open the link and confirm with the Spotify account of the box:",
     spotifyCode: "Code", spotifyUnknown: "Waiting for Spotify…",
     importDone: "Imported {n} cards", importPreview: "{n} cards found", importApply: "Import", importReplace: "Replace all existing cards",
@@ -81,6 +82,7 @@ const I18N = {
     newCardSeen: "Neue Karte {id} erkannt.", assign: "Zuordnen", play: "Abspielen", edit: "Bearbeiten", del: "Löschen",
     confirmDelete: "Karte {id} löschen?", deleted: "Gelöscht", broken: "nicht abspielbar",
     pickContent: "Bitte etwas zum Abspielen wählen (suchen oder Link einfügen).", searching: "Suche…", noResults: "Nichts gefunden",
+    spotifyLogout: "Abmelden", spotifyLogoutConfirm: "Spotify auf dieser Box abmelden? Die Karten bleiben. Danach neu koppeln, auch mit einem anderen Konto.", spotifyLoggedOut: "Abgemeldet.",
     spotifyOk: "Verbunden als {user}.", spotifyWait: "Nicht verbunden. Link öffnen und mit dem Spotify-Konto der Box bestätigen:",
     spotifyCode: "Code", spotifyUnknown: "Warte auf Spotify…",
     importDone: "{n} Karten übernommen", importPreview: "{n} Karten gefunden", importApply: "Übernehmen", importReplace: "Alle vorhandenen Karten ersetzen",
@@ -564,7 +566,12 @@ async function loadSpotify() {
   try {
     const s = (await api("GET", "/state")).state;
     if (s.logged_in) {
-      box.replaceChildren(el("p", {}, t("spotifyOk", { user: (state && state.user) || "Spotify" })));
+      box.replaceChildren(el("p", {}, t("spotifyOk", { user: (state && state.user) || "Spotify" })),
+        el("button", { type: "button", onclick: async () => {
+          if (!confirm(t("spotifyLogoutConfirm"))) return;
+          try { await api("POST", "/spotify/logout"); toast(t("spotifyLoggedOut")); setTimeout(loadSpotify, 3000); }
+          catch (e) { toast(t("errorPrefix") + e.message); }
+        } }, t("spotifyLogout")));
       if (pairingSince) { pairingSince = 0; toast(t("spotifyDone")); poll(); }
       return;
     }
