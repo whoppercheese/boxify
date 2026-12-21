@@ -57,8 +57,12 @@ Settings in `.env`:
 | `BOXIFY_WEBHOOK_URL` | optional: notifications go here as JSON POST |
 | `BOXIFY_PAGE_URL` | optional: link to the status page in notifications |
 | `BOXIFY_LANG` | language of notifications: `de` or `en` (default `en`) |
+| `BOXIFY_URL` | address boxes should use, announced via mDNS (default `BOXIFY_PAGE_URL`, else the IP address the answer comes from) |
+| `BOXIFY_MDNS` | `off`: do not announce the server (boxes need its address typed in) |
 
-Data (status and backups) lives in the Docker volume `data`.
+Data (status and backups) lives in the Docker volume `data`. The container
+uses the host network so that boxes can find it via mDNS (`_boxify._tcp`,
+UDP port 5353, works next to avahi).
 
 Without Docker: `go build ./cmd/boxify-companion` and run it with the same
 environment variables (`BOXIFY_DATA` sets the data directory).
@@ -104,11 +108,14 @@ Node-RED, ntfy (via a small flow) and others work the same way.
 
 ## Connect a box
 
-1. On the box's web page: **More → Server**, enter the server address (e.g.
-   `http://homeserver:8090`), **Save**. The box shows a 4-digit code.
+1. A box without a server looks for one in the home network (after start
+   and every 2 minutes). When it finds one it asks to be added and shows a
+   4-digit code under **More → Server**. A server in another network: enter
+   its address there (e.g. `http://homeserver:8090`) and **Save**.
 2. On the server's status page the box appears as *waiting* with the same
    code. Check the code, give the box a name and click **Add** (or
-   **Reject**).
+   **Reject** – the box then forgets this server and does not ask again by
+   itself).
 3. Within seconds the box shows the last contact; from then on it reports
    and sends backups.
 
@@ -120,7 +127,7 @@ follows, see [MULTIBOX.md](MULTIBOX.md).)
 
 **Manage → Remove box** on the status page revokes a box's token. Requests
 nobody answers expire after 24 hours. **Switch off** on the box removes the
-connection. The token field under *Token* is only for adding a box the old
+connection and stops the search. The token field under *Token* is only for adding a box the old
 way (`BOXIFY_BOXES`).
 
 ## Security

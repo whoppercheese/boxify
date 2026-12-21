@@ -13,6 +13,10 @@
 //	BOXIFY_WEBHOOK_URL  optional: JSON POST on problems (Home Assistant, Node-RED, …)
 //	BOXIFY_PAGE_URL   optional: link to the status page in notifications
 //	BOXIFY_LANG       language of notifications: de or en (default en)
+//	BOXIFY_MDNS       announce the server in the home network so boxes find
+//	                  it (default on; "off" to disable; Docker: network_mode host)
+//	BOXIFY_URL        optional: address boxes should use (announced via mDNS;
+//	                  default BOXIFY_PAGE_URL, else the server's IP address)
 package main
 
 import (
@@ -25,10 +29,12 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/whoppercheese/boxify/internal/companion"
+	"github.com/whoppercheese/boxify/internal/mdns"
 )
 
 var version = "dev"
@@ -97,6 +103,20 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if env("BOXIFY_MDNS", "on") != "off" {
+		port, _ := strconv.Atoi(strings.TrimPrefix(listenPort(), ":"))
+		host, _ := os.Hostname()
+		txt := []string{"v=1"}
+		if u := env("BOXIFY_URL", os.Getenv("BOXIFY_PAGE_URL")); u != "" {
+			txt = append(txt, "url="+strings.TrimRight(u, "/"))
+		}
+		r := &mdns.Responder{Instance: "boxify server " + host, Host: host, Port: port, TXT: txt, Log: log}
+		go func() {
+			if err := r.Run(ctx); err != nil {
+				log.Warn("boxes cannot find this server by themselves (enter its address on the box)", "err", err)
+			}
+		}()
+	}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)

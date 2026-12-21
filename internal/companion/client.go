@@ -25,12 +25,15 @@ type Client struct {
 	Save func(Settings) error
 	// Serial and Hostname are sent with a pairing request.
 	Serial, Hostname, Version string
-	Collect                   func(ctx context.Context) Heartbeat
-	Backup                    func() any // cards and settings (store export)
-	HTTP                      *http.Client
-	Log                       *slog.Logger
-	Interval                  time.Duration // default 5 min
-	Wake                      chan struct{} // optional: send now (after settings changed)
+	// Discover looks for servers in the home network (mDNS) and returns
+	// their addresses. Used while no address is set and search is not off.
+	Discover func(ctx context.Context) []string
+	Collect  func(ctx context.Context) Heartbeat
+	Backup   func() any // cards and settings (store export)
+	HTTP     *http.Client
+	Log      *slog.Logger
+	Interval time.Duration // default 5 min
+	Wake     chan struct{} // optional: send now (after settings changed)
 
 	mu         sync.Mutex
 	lastOK     time.Time
@@ -38,7 +41,7 @@ type Client struct {
 	lastBackup [32]byte
 	backupOK   time.Time
 	pair       *pairState
-	rejected   string // URL whose server rejected this box
+	searched   time.Time
 }
 
 type pairState struct {
@@ -53,8 +56,12 @@ type Status struct {
 	LastBackup   time.Time `json:"last_backup,omitempty"`
 	IntervalSecs int       `json:"interval_seconds"`
 	// Pairing: waiting for an admin to approve the box on the server.
-	PairCode     string `json:"pair_code,omitempty"`
-	PairRejected bool   `json:"pair_rejected,omitempty"`
+	PairCode string `json:"pair_code,omitempty"`
+	// Rejected: address of a server that rejected this box.
+	Rejected string `json:"rejected,omitempty"`
+	// Searching: no address set, looking for a server in the home network.
+	Searching  bool      `json:"searching,omitempty"`
+	LastSearch time.Time `json:"last_search,omitempty"`
 }
 
 func (c *Client) Status() Status {
@@ -63,26 +70,34 @@ func (c *Client) Status() Status {
 	set := c.Settings()
 	st := Status{Enabled: set.Enabled(), LastContact: c.lastOK, LastError: c.lastErr,
 		LastBackup: c.backupOK, IntervalSecs: int(c.interval().Seconds())}
-	if set.URL != "" && set.Token == "" {
-		if c.pair != nil && c.pair.id != "" {
-			st.PairCode = c.pair.code
-		}
-		st.PairRejected = c.rejected == set.URL
+	if set.URL != "" && set.Token == "" && c.pair != nil && c.pair.id != "" {
+		st.PairCode = c.pair.code
 	}
+	st.Rejected = set.Rejected
+	st.Searching = set.URL == "" && !set.Off && c.Discover != nil
+	st.LastSearch = c.searched
 	return st
 }
 
-// ResetPairing forgets a rejection (the user saved the settings again).
+// ResetPairing starts pairing over (the user saved the settings).
 func (c *Client) ResetPairing() {
 	c.mu.Lock()
-	c.rejected, c.pair = "", nil
+	c.pair, c.searched = nil, time.Time{}
 	c.mu.Unlock()
 }
 
-func (c *Client) pairing() bool {
+// next is the time until the next round.
+func (c *Client) next() time.Duration {
+	s := c.Settings()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.pair != nil
+	switch {
+	case c.pair != nil:
+		return 10 * time.Second // waiting for approval: ask often
+	case s.URL == "" && !s.Off && c.Discover != nil:
+		return 2 * time.Minute // looking for a server
+	}
+	return c.interval()
 }
 
 func (c *Client) interval() time.Duration {
@@ -111,11 +126,7 @@ func (c *Client) Run(ctx context.Context, first time.Duration) {
 			}
 		}
 		c.Once(ctx)
-		if c.pairing() {
-			t.Reset(10 * time.Second) // waiting for approval: ask often
-		} else {
-			t.Reset(c.interval())
-		}
+		t.Reset(c.next())
 	}
 }
 
@@ -123,7 +134,13 @@ func (c *Client) Run(ctx context.Context, first time.Duration) {
 func (c *Client) Once(ctx context.Context) {
 	s := c.Settings()
 	if s.URL == "" {
-		return
+		if s.Off || c.Discover == nil {
+			return
+		}
+		var found bool
+		if s, found = c.discover(ctx, s); !found {
+			return
+		}
 	}
 	if s.Token == "" {
 		var ok bool
@@ -164,14 +181,33 @@ func (c *Client) Once(ctx context.Context) {
 	c.lastErr, c.lastOK = "", time.Now()
 }
 
+// discover looks for a server; found: its address is saved and pairing
+// starts.
+func (c *Client) discover(ctx context.Context, s Settings) (Settings, bool) {
+	c.mu.Lock()
+	c.searched = time.Now()
+	c.mu.Unlock()
+	for _, u := range c.Discover(ctx) {
+		if u == s.Rejected {
+			continue
+		}
+		s.URL, s.Token = u, ""
+		if c.Save != nil {
+			if err := c.Save(s); err != nil {
+				c.log().Error("companion: save address", "err", err)
+				return s, false
+			}
+		}
+		c.log().Info("companion: found a server", "url", u)
+		return s, true
+	}
+	return s, false
+}
+
 // pairOnce asks the server to add this box, or whether it was approved.
 // Returns the settings with the new token once approved.
 func (c *Client) pairOnce(ctx context.Context, s Settings) (Settings, bool) {
 	c.mu.Lock()
-	if c.rejected == s.URL {
-		c.mu.Unlock()
-		return s, false
-	}
 	p := c.pair
 	if p == nil || p.url != s.URL {
 		p = &pairState{url: s.URL, secret: randHex(32), code: fmt.Sprintf("%04d", randInt(10000))}
@@ -204,9 +240,14 @@ func (c *Client) pairOnce(ctx context.Context, s Settings) (Settings, bool) {
 		case err != nil:
 		case res.Status == "rejected":
 			c.mu.Lock()
-			c.pair, c.rejected = nil, s.URL
+			c.pair = nil
 			c.mu.Unlock()
-			c.log().Info("companion: the server rejected this box")
+			c.log().Info("companion: the server rejected this box", "url", s.URL)
+			if c.Save != nil { // forget the address, do not ask it again
+				if err := c.Save(Settings{Rejected: s.URL, Off: s.Off}); err != nil {
+					c.log().Error("companion: save", "err", err)
+				}
+			}
 			return s, false
 		case res.Status == "approved" && res.Token != "":
 			s.Token = res.Token

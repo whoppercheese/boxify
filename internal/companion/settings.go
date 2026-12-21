@@ -16,6 +16,11 @@ import (
 type Settings struct {
 	URL   string `json:"url"`
 	Token string `json:"token"`
+	// Off: do not look for a server in the home network.
+	Off bool `json:"off,omitempty"`
+	// Rejected: the server at this address rejected the box; it is not
+	// asked again unless the address is saved by hand.
+	Rejected string `json:"rejected,omitempty"`
 }
 
 func (s Settings) Enabled() bool { return s.URL != "" && s.Token != "" }

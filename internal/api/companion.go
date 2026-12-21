@@ -18,7 +18,7 @@ func (s *Server) companionGet(w http.ResponseWriter, r *http.Request) {
 	}
 	set := s.Companion.Settings()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"available": true, "url": set.URL, "token_set": set.Token != "", "status": s.Companion.Status(),
+		"available": true, "url": set.URL, "token_set": set.Token != "", "off": set.Off, "status": s.Companion.Status(),
 	})
 }
 
@@ -30,6 +30,9 @@ func (s *Server) companionPut(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		URL   string  `json:"url"`
 		Token *string `json:"token"` // nil: keep the current token
+		// Off: no server and no search in the home network. An empty url
+		// without off: search.
+		Off bool `json:"off"`
 	}
 	if err := decode(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
@@ -40,11 +43,15 @@ func (s *Server) companionPut(w http.ResponseWriter, r *http.Request) {
 	if set.URL != cur.URL {
 		set.Token = "" // a token belongs to one server: pair with the new one
 	}
+	set.Off = req.Off && set.URL == ""
+	if set.URL == "" && !set.Off {
+		set.Rejected = cur.Rejected // searching again: still skip that one
+	}
 	if req.Token != nil {
 		set.Token = strings.TrimSpace(*req.Token)
 	}
 	if set.URL == "" {
-		set.Token = "" // switched off
+		set.Token = ""
 	}
 	// A URL without a token asks the server to add this box (approve there).
 	if err := s.CompanionSettings.Save(set); err != nil {

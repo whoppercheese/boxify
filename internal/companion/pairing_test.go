@@ -114,20 +114,42 @@ func TestPairing(t *testing.T) {
 		t.Fatalf("new token belongs to %q", n)
 	}
 
-	// rejected: the box stops asking until its settings are saved again
-	c3, _ := newBox(ts.URL, "zzz")
+	// rejected: the box forgets the address and does not ask again by itself
+	c3, ms3 := newBox(ts.URL, "zzz")
+	c3.Discover = func(context.Context) []string { return []string{ts.URL} }
 	c3.Once(ctx)
 	p = s.pendingViews()
 	form(t, ts.URL, "/pair/"+p[0].ID+"/reject", nil, "same-origin")
 	c3.Once(ctx)
-	c3.Once(ctx)
-	if !c3.Status().PairRejected || len(s.pendingViews()) != 0 {
-		t.Fatalf("after reject: %+v, %d pending", c3.Status(), len(s.pendingViews()))
+	if got := ms3.Load(); got.URL != "" || got.Rejected != ts.URL || c3.Status().Rejected != ts.URL {
+		t.Fatalf("after reject: %+v", got)
 	}
+	c3.Once(ctx) // discovery finds the same server: skipped
+	if len(s.pendingViews()) != 0 || ms3.Load().URL != "" {
+		t.Fatal("asked the rejecting server again")
+	}
+	ms3.Save(Settings{URL: ts.URL}) // saved by hand: asks again
 	c3.ResetPairing()
 	c3.Once(ctx)
 	if len(s.pendingViews()) != 1 {
-		t.Fatal("no new request after reset")
+		t.Fatal("no new request after saving by hand")
+	}
+
+	// discovery: a fresh box finds the server and asks to be added
+	c4, ms4 := newBox("", "d1")
+	c4.Discover = func(context.Context) []string { return []string{ts.URL} }
+	c4.Once(ctx)
+	if ms4.Load().URL != ts.URL || c4.Status().PairCode == "" {
+		t.Fatalf("discovery: %+v %+v", ms4.Load(), c4.Status())
+	}
+	// switched off: no search
+	c5, ms5 := newBox("", "d2")
+	ms5.Save(Settings{Off: true})
+	called := false
+	c5.Discover = func(context.Context) []string { called = true; return nil }
+	c5.Once(ctx)
+	if called || c5.Status().Searching {
+		t.Fatal("searched although off")
 	}
 
 	// remove needs the tick

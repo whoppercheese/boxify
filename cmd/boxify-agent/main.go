@@ -30,6 +30,7 @@ import (
 	"github.com/whoppercheese/boxify/internal/config"
 	"github.com/whoppercheese/boxify/internal/librespot"
 	"github.com/whoppercheese/boxify/internal/logring"
+	"github.com/whoppercheese/boxify/internal/mdns"
 	"github.com/whoppercheese/boxify/internal/network"
 	"github.com/whoppercheese/boxify/internal/phoniebox"
 	"github.com/whoppercheese/boxify/internal/reader"
@@ -114,12 +115,23 @@ func run(args []string) error {
 	compFile := &companion.SettingsFile{Path: filepath.Join(cfg.DataDir, "companion.json")}
 	hostname, _ := os.Hostname()
 	comp := &companion.Client{
-		Save:     compFile.Save,
+		Save: compFile.Save,
+		Discover: func(ctx context.Context) []string {
+			found, err := mdns.Browse(ctx, 3*time.Second)
+			if err != nil {
+				log.Debug("companion search", "err", err)
+			}
+			var urls []string
+			for _, f := range found {
+				urls = append(urls, f.URL())
+			}
+			return urls
+		},
 		Serial:   sysinfo.Serial(),
 		Hostname: hostname,
 		Version:  version,
 		Settings: func() companion.Settings {
-			if s := compFile.Load(); s.URL != "" {
+			if s := compFile.Load(); s.URL != "" || s.Off || s.Rejected != "" {
 				return s
 			}
 			return companion.Settings{URL: cfg.Companion.URL, Token: cfg.Companion.Token}

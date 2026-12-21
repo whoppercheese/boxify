@@ -1,6 +1,8 @@
 # boxify companion (optional server for boxify boxes).
-#   cp .env.example .env   # then set the box tokens
+#   cp .env.example .env   # optional settings
 #   docker compose up -d --build
+# Host network: boxes find the server via mDNS (multicast does not pass
+# Docker's bridge network).
 services:
   companion:
     build:
@@ -10,8 +12,9 @@ services:
         VERSION: ${VERSION:-dev}
     restart: unless-stopped
     env_file: .env
-    ports:
-      - "${PORT:-8090}:8090"
+    network_mode: host
+    environment:
+      BOXIFY_LISTEN: ":${PORT:-8090}"
     volumes:
       - data:/data
 

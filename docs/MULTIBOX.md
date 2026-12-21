@@ -5,7 +5,7 @@ hand, a reflashed box is back to its old state with one tap, and boxes can
 share their cards. The boxes keep working without the server – everything
 here is a convenience on top.
 
-Status: concept. Implemented in steps (see the end).
+Status: steps 2 and 3 implemented, the rest is a concept (see the end).
 
 ## 1. The box finds the server
 
