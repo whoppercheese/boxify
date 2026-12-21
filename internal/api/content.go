@@ -99,6 +99,9 @@ func (s *Server) importJSON(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
+	for i := range req.Export.Cards {
+		req.Export.Cards[i].Updated = time.Time{} // imported now: newer than the group's
+	}
 	if err := s.Store.Import(req.Export, req.Replace); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return

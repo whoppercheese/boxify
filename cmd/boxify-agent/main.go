@@ -147,6 +147,13 @@ func run(args []string) error {
 	if cfg.Librespot.StateFile != "" {
 		comp.SpotifyState = func() []byte { return spotifyState(cfg.Librespot.StateFile) }
 	}
+	comp.Cards, comp.ApplyCards = st.SyncState, st.ApplySync
+	st.OnChange = func() { // a card changed here: tell the group right away
+		select {
+		case comp.Wake <- struct{}{}:
+		default:
+		}
+	}
 	comp.Restore = func(ctx context.Context, r companion.Restore) error {
 		return restore(ctx, cfg, st, ag, r, log)
 	}

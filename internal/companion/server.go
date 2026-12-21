@@ -41,6 +41,13 @@ type Server struct {
 	pending map[string]*pending // pairing requests (in memory only)
 }
 
+// HeartbeatResponse tells the box what the server expects from it.
+type HeartbeatResponse struct {
+	// Sync: the box's group keeps cards in sync (POST /api/v1/sync every
+	// minute and after each change).
+	Sync bool `json:"sync"`
+}
+
 // Record is a box's last heartbeat as stored by the companion.
 type Record struct {
 	Heartbeat
@@ -88,6 +95,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/v1/spotify", s.box(s.putSpotify))
 	mux.HandleFunc("DELETE /api/v1/spotify", s.box(s.deleteSpotify))
 	mux.HandleFunc("GET /api/v1/restore", s.box(s.restore))
+	mux.HandleFunc("POST /api/v1/sync", s.box(s.syncCards))
 	mux.HandleFunc("POST /api/v1/pair", s.pairRequest)
 	mux.HandleFunc("POST /api/v1/pair/{id}", s.pairPoll)
 	mux.HandleFunc("GET /api/v1/boxes", s.admin(s.listJSON))
@@ -97,6 +105,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /pair/{id}/approve", s.admin(s.approve))
 	mux.HandleFunc("POST /pair/{id}/reject", s.admin(s.reject))
 	mux.HandleFunc("POST /boxes/{box}/remove", s.admin(s.removeBox))
+	mux.HandleFunc("POST /boxes/{box}/group", s.admin(s.setBoxGroup))
+	mux.HandleFunc("POST /groups/{group}/sync", s.admin(s.setGroupSync))
+	mux.HandleFunc("POST /groups/{group}/conflict", s.admin(s.resolveConflict))
+	mux.HandleFunc("POST /groups/{group}/restore", s.admin(s.restoreCard))
 	return mux
 }
 
@@ -171,7 +183,8 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, name string) 
 	if s.Notify != nil {
 		go s.Notify.Update(context.Background(), rec, rec.Received) // the box does not wait for the webhook
 	}
-	w.WriteHeader(http.StatusNoContent)
+	_, sync := s.syncEnabled(name)
+	writeJSONResp(w, http.StatusOK, HeartbeatResponse{Sync: sync})
 }
 
 func (s *Server) backup(w http.ResponseWriter, r *http.Request, name string) {
@@ -232,6 +245,7 @@ func backupFiles(dir string) ([]string, error) {
 type BoxView struct {
 	Name     string
 	Serial   string
+	Group    string
 	Spotify  bool // Spotify login kept on the server
 	Seen     bool
 	Record   Record
@@ -243,7 +257,7 @@ func (s *Server) boxes() []BoxView {
 	var out []BoxView
 	for _, e := range s.Registry.Boxes() {
 		n := e.Name
-		v := BoxView{Name: n, Serial: e.Serial, Spotify: s.hasSpotify(n)}
+		v := BoxView{Name: n, Serial: e.Serial, Group: groupOf(e), Spotify: s.hasSpotify(n)}
 		if b, err := os.ReadFile(filepath.Join(s.boxDir(n), "status.json")); err == nil && json.Unmarshal(b, &v.Record) == nil {
 			v.Seen = true
 			v.Problems = Problems(v.Record)

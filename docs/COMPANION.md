@@ -20,8 +20,11 @@ What it does now:
 - **Several boxes**: boxes find the server and are added with one click;
   a reflashed box gets its cards, settings and Spotify login back.
 
-Planned: cards in sync across boxes – see [MULTIBOX.md](MULTIBOX.md).
-Later (issue #5): a nightly playback probe, updates for the agent.
+- **Sync groups**: boxes of a group share their cards – taught on one box,
+  known on all; deleted on one, gone everywhere; a trash for 30 days.
+
+Details and design: [MULTIBOX.md](MULTIBOX.md). Later (issue #5): a nightly
+playback probe, updates for the agent.
 
 ## How it works
 
@@ -128,6 +131,29 @@ back its cards and settings (from the latest backup) and – if it was kept –
 its Spotify login, so it plays right away without pairing Spotify again. The
 old token stops working. The same works for new hardware: choose *replaces
 …* when adding.
+
+## Sync groups
+
+Every box is in a group (*all* at first). On the status page under **Sync
+groups** switch on *Keep cards in sync* for a group. Its boxes then share one
+card library on the server:
+
+- A card taught (or changed) on one box is known on all boxes of the group
+  within a minute – the box sends it right away, the others ask every
+  minute.
+- A deleted card disappears on all boxes. A box that was off at that time
+  cannot bring it back; per card the newest change wins.
+- Deleted cards stay in the group's **trash** for 30 days and can be
+  restored with one click.
+- A box joining a group with cards of its own brings them in. If a card
+  number already has another content in the group, the status page asks
+  which one is right.
+- Synced: which card plays what (and command cards). Per box: volume and
+  other settings, resume positions, Spotify login, the "does not play" mark.
+- Without the server each box keeps playing all cards it knows.
+
+Move a box to another group (or a new one) under **Manage** of the box. Card
+times come from the box clocks (set by NTP).
 
 ## Spotify login on the server (opt-in)
 
