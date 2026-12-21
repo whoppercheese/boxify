@@ -47,6 +47,11 @@ func (s *Server) wifiScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	list, err := s.Setup.M.Scan(r.Context())
+	if s.Setup.Active() && (err != nil || len(list) == 0) {
+		// the access point finds nothing: show what was around before it opened
+		writeJSON(w, http.StatusOK, map[string]any{"networks": s.Setup.Seen(), "cached": true})
+		return
+	}
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err)
 		return

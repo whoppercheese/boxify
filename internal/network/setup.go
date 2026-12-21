@@ -32,6 +32,7 @@ type Setup struct {
 	ready    bool
 	openedAt time.Time
 	lastUse  time.Time
+	seen     []Visible // networks found before the hotspot opened
 }
 
 // Touch marks the setup page as in use; automatic retries wait meanwhile.
@@ -90,6 +91,13 @@ func (s *Setup) log() *slog.Logger {
 }
 
 func (s *Setup) start(ctx context.Context, announce bool) bool {
+	// While the hotspot is open the WLAN chip is an access point and finds
+	// no other networks, so look around once before opening it.
+	if list, err := s.M.Scan(ctx); err == nil && len(list) > 0 {
+		s.mu.Lock()
+		s.seen = list
+		s.mu.Unlock()
+	}
 	if err := s.M.StartHotspot(ctx, s.SSID, s.Password); err != nil {
 		s.log().Error("starting setup hotspot failed", "err", err)
 		return false
@@ -103,6 +111,13 @@ func (s *Setup) start(ctx context.Context, announce bool) bool {
 		s.OnStart()
 	}
 	return true
+}
+
+// Seen returns the networks found right before the hotspot opened.
+func (s *Setup) Seen() []Visible {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Visible{}, s.seen...)
 }
 
 // Run watches the connection until ctx is done.
