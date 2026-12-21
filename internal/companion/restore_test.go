@@ -42,7 +42,7 @@ func TestRestoreAfterReflash(t *testing.T) {
 	resp, _ := http.Get(ts.URL + "/")
 	page, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if strings.Contains(string(page), "c2VjcmV0") || !strings.Contains(string(page), "Spotify login kept") {
+	if strings.Contains(string(page), "c2VjcmV0") || !strings.Contains(string(page), "kept, last update") {
 		t.Fatal("page shows the login or not the hint")
 	}
 	if resp, _ := http.Get(ts.URL + "/boxes/kueche/backups/spotify.json"); resp.StatusCode != 404 {
@@ -119,5 +119,22 @@ func TestSharedAccount(t *testing.T) {
 		if !found {
 			t.Fatalf("%s: no warning, %v", b.Name, b.Problems)
 		}
+	}
+}
+
+func TestRenameBox(t *testing.T) {
+	s, ts := newServer(t)
+	defer ts.Close()
+	req, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/v1/spotify", strings.NewReader(state))
+	req.Header.Set("Authorization", "Bearer "+tok)
+	http.DefaultClient.Do(req)
+	if _, loc := form(t, ts.URL, "/boxes/kinderzimmer/rename", url.Values{"name": {"oma"}}, "same-origin"); loc != "/?msg=exists" {
+		t.Fatalf("taken: %s", loc)
+	}
+	if _, loc := form(t, ts.URL, "/boxes/kinderzimmer/rename", url.Values{"name": {"kueche"}}, "same-origin"); loc != "/?msg=saved" {
+		t.Fatalf("rename: %s", loc)
+	}
+	if n, _ := s.Registry.ByToken(tok); n != "kueche" || !s.hasSpotify("kueche") || s.hasSpotify("kinderzimmer") {
+		t.Fatalf("after rename: token→%q", n)
 	}
 }

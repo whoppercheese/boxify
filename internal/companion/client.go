@@ -42,7 +42,7 @@ type Client struct {
 	Backup     func() any // cards and settings (store export)
 	HTTP       *http.Client
 	Log        *slog.Logger
-	Interval   time.Duration // default 5 min
+	Interval   time.Duration // default 1 min
 	Wake       chan struct{} // optional: send now (after settings changed)
 
 	mu         sync.Mutex
@@ -137,7 +137,7 @@ func (c *Client) interval() time.Duration {
 	if c.Interval > 0 {
 		return c.Interval
 	}
-	return 5 * time.Minute
+	return time.Minute
 }
 
 // Run sends the first report after a short delay (network, Spotify login),

@@ -106,6 +106,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /pair/{id}/reject", s.admin(s.reject))
 	mux.HandleFunc("POST /boxes/{box}/remove", s.admin(s.removeBox))
 	mux.HandleFunc("POST /boxes/{box}/group", s.admin(s.setBoxGroup))
+	mux.HandleFunc("POST /boxes/{box}/rename", s.admin(s.renameBox))
 	mux.HandleFunc("POST /groups/{group}/sync", s.admin(s.setGroupSync))
 	mux.HandleFunc("POST /groups/{group}/conflict", s.admin(s.resolveConflict))
 	mux.HandleFunc("POST /groups/{group}/restore", s.admin(s.restoreCard))
@@ -243,21 +244,25 @@ func backupFiles(dir string) ([]string, error) {
 
 // BoxView is one box on the status page.
 type BoxView struct {
-	Name     string
-	Serial   string
-	Group    string
-	Spotify  bool // Spotify login kept on the server
-	Seen     bool
-	Record   Record
-	Problems []string
-	Backups  []string // newest first
+	Name      string
+	Serial    string
+	Group     string
+	Spotify   bool // Spotify login kept on the server
+	SpotifyAt time.Time
+	Seen      bool
+	Record    Record
+	Problems  []string
+	Backups   []string // newest first
 }
 
 func (s *Server) boxes() []BoxView {
 	var out []BoxView
 	for _, e := range s.Registry.Boxes() {
 		n := e.Name
-		v := BoxView{Name: n, Serial: e.Serial, Group: groupOf(e), Spotify: s.hasSpotify(n)}
+		v := BoxView{Name: n, Serial: e.Serial, Group: groupOf(e)}
+		if fi, err := os.Stat(s.spotifyFile(n)); err == nil {
+			v.Spotify, v.SpotifyAt = true, fi.ModTime()
+		}
 		if b, err := os.ReadFile(filepath.Join(s.boxDir(n), "status.json")); err == nil && json.Unmarshal(b, &v.Record) == nil {
 			v.Seen = true
 			v.Problems = Problems(v.Record)

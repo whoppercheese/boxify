@@ -19,7 +19,7 @@ var pageText = map[string]map[string]string{
 		"p.undervoltage_now": "Undervoltage right now – power supply or cable too weak",
 		"p.undervoltage":     "Undervoltage since start – power supply or cable too weak",
 		"p.hot":              "Very warm", "p.errors": "Errors in the last 24 h (see below)",
-		"hint":   "Boxes report every 5 minutes while switched on. A box that is off simply does not report.",
+		"hint":   "Boxes report every minute while switched on. A box that is off simply does not report.",
 		"notify": "Notifications", "notifyOn": "Problems are sent to the webhook.", "notifyOff": "Off (set BOXIFY_WEBHOOK_URL).",
 		"notifyTest": "Send test message", "testOK": "Test message sent.", "testErr": "Test message failed: ",
 		"waiting": "Box waiting to be added", "waitingKnown": "set up again?", "code": "Code", "from": "from",
@@ -38,7 +38,7 @@ var pageText = map[string]map[string]string{
 		"groups": "Sync groups", "groupsHelp": "Boxes of a group with sync on share their cards: a card taught on one box plays on all of them, a deleted card disappears everywhere (within a minute). Volume and other settings stay per box.",
 		"syncOn": "Keep cards in sync", "syncIsOn": "in sync", "syncIsOff": "not in sync", "members": "Boxes", "libCards": "Cards in the group",
 		"conflicts": "Different cards with the same ID – which one is right?", "takeTheirs": "take the one from %s", "keepGroup": "keep", "conflictLine": "%s: group has “%s”, %s has “%s”",
-		"trash": "Trash (30 days)", "deletedBy": "deleted on %s", "restoreCard": "restore", "group": "Group", "newGroup": "or new group", "move": "Move", "save": "Save",
+		"trash": "Trash (30 days)", "deletedBy": "deleted on %s", "restoreCard": "restore", "group": "Group", "newGroup": "or new group", "move": "Move", "save": "Save", "spotifyBackup": "Spotify login on the server", "spotifyBackupYes": "kept, last update", "spotifyBackupNo": "not kept (switch on in the box: More → Server)", "rename": "Rename", "nameNew": "Name (for a new box; “replaces” keeps the old name)",
 		"none2": "No boxes yet. A box with this server's address (More → Server in its web page) shows up here to be added.",
 	},
 	"de": {
@@ -50,7 +50,7 @@ var pageText = map[string]map[string]string{
 		"p.undervoltage_now": "Gerade Unterspannung – Netzteil oder Kabel zu schwach",
 		"p.undervoltage":     "Unterspannung seit dem Start – Netzteil oder Kabel zu schwach",
 		"p.hot":              "Sehr warm", "p.errors": "Fehler in den letzten 24 h (siehe unten)",
-		"hint":   "Eingeschaltete Boxen melden sich alle 5 Minuten. Eine ausgeschaltete Box meldet sich einfach nicht.",
+		"hint":   "Eingeschaltete Boxen melden sich jede Minute. Eine ausgeschaltete Box meldet sich einfach nicht.",
 		"notify": "Benachrichtigungen", "notifyOn": "Probleme werden an den Webhook geschickt.", "notifyOff": "Aus (BOXIFY_WEBHOOK_URL setzen).",
 		"notifyTest": "Testmeldung senden", "testOK": "Testmeldung verschickt.", "testErr": "Testmeldung fehlgeschlagen: ",
 		"waiting": "Box möchte sich verbinden", "waitingKnown": "neu aufgesetzt?", "code": "Code", "from": "von",
@@ -69,7 +69,7 @@ var pageText = map[string]map[string]string{
 		"groups": "Sync-Gruppen", "groupsHelp": "Boxen einer Gruppe mit Abgleich teilen ihre Karten: Eine auf einer Box angelernte Karte spielt auf allen, eine gelöschte verschwindet überall (innerhalb einer Minute). Lautstärke und andere Einstellungen bleiben je Box.",
 		"syncOn": "Karten abgleichen", "syncIsOn": "abgeglichen", "syncIsOff": "nicht abgeglichen", "members": "Boxen", "libCards": "Karten in der Gruppe",
 		"conflicts": "Unterschiedliche Karten mit derselben Nummer – welche stimmt?", "takeTheirs": "die von %s nehmen", "keepGroup": "behalten", "conflictLine": "%s: Gruppe hat „%s“, %s hat „%s“",
-		"trash": "Papierkorb (30 Tage)", "deletedBy": "gelöscht auf %s", "restoreCard": "wiederherstellen", "group": "Gruppe", "newGroup": "oder neue Gruppe", "move": "Verschieben", "save": "Speichern",
+		"trash": "Papierkorb (30 Tage)", "deletedBy": "gelöscht auf %s", "restoreCard": "wiederherstellen", "group": "Gruppe", "newGroup": "oder neue Gruppe", "move": "Verschieben", "save": "Speichern", "spotifyBackup": "Spotify-Anmeldung auf dem Server", "spotifyBackupYes": "gesichert, zuletzt aktualisiert", "spotifyBackupNo": "nicht gesichert (auf der Box einschalten: Mehr → Server)", "rename": "Umbenennen", "nameNew": "Name (für eine neue Box; „ersetzt“ behält den alten Namen)",
 		"none2": "Noch keine Boxen. Eine Box mit der Adresse dieses Servers (Mehr → Server in ihrer Weboberfläche) erscheint hier zum Aufnehmen.",
 	},
 }
@@ -121,7 +121,7 @@ var pageTmpl = template.Must(template.New("page").Funcs(template.FuncMap{
 	"uptime": func(int64) string { return "" },
 }).Parse(`<!DOCTYPE html>
 <html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-{{if not .Pending}}<meta http-equiv="refresh" content="60">{{end}}<title>{{t "title"}}</title>
+{{if not .Pending}}<meta http-equiv="refresh" content="60;url=/">{{end}}<title>{{t "title"}}</title>
 <style>
 body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:#f6f4ef;color:#222;max-width:900px;margin:auto}
 h1{font-size:1.4em} .box{background:#fff;border-radius:14px;padding:14px 16px;margin:12px 0;box-shadow:0 1px 3px #0002}
@@ -144,7 +144,7 @@ ul{margin:4px 0;padding-left:18px} details{margin-top:6px} a{color:#1a5fb4}
 <p class="muted">{{.Hostname}} · {{t "from"}} {{.Remote}} · {{.AgentVersion}} · {{ago .Created}}</p>
 <p class="muted">{{t "waitHelp"}}</p>
 <form class="row" method="post" action="/pair/{{.ID}}/approve">
-<label>{{t "name"}} <input name="name" value="{{if .KnownAs}}{{.KnownAs}}{{else}}{{.Hostname}}{{end}}" maxlength="63" pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,62}"></label>
+<label>{{t "nameNew"}} <input name="name" value="{{if .KnownAs}}{{.KnownAs}}{{else}}{{.Hostname}}{{end}}" maxlength="63" pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,62}"></label>
 <select name="replace"><option value="">{{t "addNew"}}</option>{{$known := .KnownAs}}{{range $boxes}}<option value="{{.Name}}"{{if eq .Name $known}} selected{{end}}>{{tf "replaces" .Name}}</option>{{end}}</select>
 <button type="submit">{{t "add"}}</button></form>
 <p class="muted">{{t "restoreHelp"}}</p>
@@ -158,6 +158,7 @@ ul{margin:4px 0;padding-left:18px} details{margin-top:6px} a{color:#1a5fb4}
 {{range .Problems}}<div class="prob">{{t (printf "p.%s" .)}}</div>{{else}}<div class="muted">✓ {{t "ok"}}</div>{{end}}
 <dl>
 <dt>{{t "spotify"}}</dt><dd>{{if .Record.SpotifyLoggedIn}}{{t "yes"}}{{if .Record.SpotifyUser}} ({{.Record.SpotifyUser}}){{end}}{{else}}{{t "no"}}{{end}}</dd>
+<dt>{{t "spotifyBackup"}}</dt><dd>{{if .Spotify}}✓ {{t "spotifyBackupYes"}} ({{clock .SpotifyAt}}){{else}}{{t "spotifyBackupNo"}}{{end}}</dd>
 {{if .Record.Playing}}<dt>{{t "playing"}}</dt><dd>{{.Record.Track}}</dd>{{end}}
 <dt>{{t "cards"}}</dt><dd>{{.Record.Cards}}</dd>
 <dt>{{t "group"}}</dt><dd>{{.Group}}</dd>
@@ -173,9 +174,9 @@ ul{margin:4px 0;padding-left:18px} details{margin-top:6px} a{color:#1a5fb4}
 {{if .Backups}}<ul>{{range .Backups}}<li><a href="/boxes/{{$name}}/backups/{{.}}">{{backupTime .}}</a></li>{{end}}</ul>{{else}}<p class="muted">{{t "nobackup"}}</p>{{end}}</details>
 <details><summary>{{t "manage"}}</summary>
 {{if .Serial}}<p class="muted">{{t "serial"}}: {{.Serial}}</p>{{end}}
-{{if .Spotify}}<p class="muted">✓ {{t "spotifyKept"}}</p>{{end}}
 <form class="row" method="post" action="/boxes/{{$name}}/remove"><label><input type="checkbox" name="confirm" value="yes" required> {{t "removeConfirm"}}</label><button type="submit">{{t "remove"}}</button></form>
 <p class="muted">{{t "removeHelp"}}</p>
+<form class="row" method="post" action="/boxes/{{$name}}/rename"><label>{{t "name"}} <input name="name" value="{{$name}}" maxlength="63" size="14" pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,62}"></label><button type="submit">{{t "rename"}}</button></form>
 <form class="row" method="post" action="/boxes/{{$name}}/group"><label>{{t "group"}} <select name="group">{{$cur := .Group}}{{range $.Groups}}<option{{if eq .Name $cur}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
 <label>{{t "newGroup"}} <input name="new" maxlength="63" size="12" pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,62}"></label><button type="submit">{{t "move"}}</button></form></details>
 </div>{{end}}

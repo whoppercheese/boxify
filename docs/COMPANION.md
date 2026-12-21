@@ -28,7 +28,7 @@ playback probe, updates for the agent.
 
 ## How it works
 
-- Each box sends a heartbeat every 5 minutes while it is switched on, and a
+- Each box sends a heartbeat every minute while it is switched on, and a
   backup when cards or settings changed. A box that is off simply does not
   report – that is not an error.
 - The box never waits for the companion. If it is unreachable, the web page
@@ -84,7 +84,7 @@ With `BOXIFY_WEBHOOK_URL` set, the companion sends a JSON POST:
 
 - `problem`: `spotify` (login missing), `undervoltage_now`, `undervoltage`
   (since start), `hot` (75 °C or more).
-- A problem must show up in two reports in a row (about 5 minutes) before it
+- A problem must last about 4 minutes (several reports in a row) before it
   is sent – right after a start Spotify is not logged in yet.
 - Repeated every 6 hours while it lasts (undervoltage: once a day), and a
   message with `state: resolved` (`severity: info`) when it is fine again.
