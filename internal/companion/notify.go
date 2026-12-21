@@ -65,6 +65,8 @@ var notifyText = map[string]map[string]string{
 		"hot":              "Die Box ist sehr warm (%s).",
 		"resolved":         "Wieder in Ordnung: %s",
 		"test":             "Testmeldung vom boxify-Server. Benachrichtigungen kommen an.",
+		"pair.new":         "Eine neue Box möchte sich verbinden: %s (Code %s). Auf der Statusseite aufnehmen.",
+		"pair.known":       "%s wurde neu aufgesetzt (Code %s). Auf der Statusseite wiederherstellen.",
 		"n.spotify":        "Spotify-Anmeldung", "n.undervoltage_now": "Unterspannung", "n.undervoltage": "Unterspannung", "n.hot": "Temperatur",
 	},
 	"en": {
@@ -74,6 +76,8 @@ var notifyText = map[string]map[string]string{
 		"hot":              "The box is very warm (%s).",
 		"resolved":         "Fine again: %s",
 		"test":             "Test message from the boxify server. Notifications arrive.",
+		"pair.new":         "A new box asks to be added: %s (code %s). Add it on the status page.",
+		"pair.known":       "%s was set up again (code %s). Restore it on the status page.",
 		"n.spotify":        "Spotify login", "n.undervoltage_now": "undervoltage", "n.undervoltage": "undervoltage", "n.hot": "temperature",
 	},
 }
@@ -213,6 +217,21 @@ func (n *Notifier) Test(ctx context.Context) error {
 		return fmt.Errorf("webhook failed, see the server log")
 	}
 	return nil
+}
+
+// Pairing tells the admin that a box waits for approval. known is the box
+// with the same serial number, if any.
+func (n *Notifier) Pairing(ctx context.Context, hostname, code, known string) {
+	if n == nil || n.URL == "" {
+		return
+	}
+	m := Message{Title: "boxify", Severity: "info", State: "pairing", URL: n.PageURL}
+	if known != "" {
+		m.Title, m.Box, m.Message = "boxify: "+known, known, fmt.Sprintf(n.text("pair.known"), known, code)
+	} else {
+		m.Message = fmt.Sprintf(n.text("pair.new"), hostname, code)
+	}
+	n.send(ctx, m)
 }
 
 func (n *Notifier) send(ctx context.Context, m Message) bool {

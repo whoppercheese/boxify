@@ -123,3 +123,5 @@ details summary{cursor:pointer;margin-top:1em}
 .sprite { position:absolute; width:0; height:0; overflow:hidden; }
 .next-url { background: color-mix(in srgb, var(--accent, #3b82f6) 15%, transparent); padding:10px 12px; border-radius:10px; }
 .next-url strong { display:block; font-size:1.15em; margin-top:4px; user-select:all; -webkit-user-select:all; }
+
+.pair-code { font-size: 2em; font-weight: 700; letter-spacing: .2em; margin: 4px 0 8px; }

@@ -10,6 +10,7 @@ import "time"
 // Heartbeat is what a box reports regularly (POST /api/v1/heartbeat).
 type Heartbeat struct {
 	Box           string    `json:"box"`
+	Serial        string    `json:"serial,omitempty"` // hardware serial, survives reflashing
 	Time          time.Time `json:"time"`
 	AgentVersion  string    `json:"agent_version"`
 	ImageVersion  string    `json:"image_version,omitempty"`
