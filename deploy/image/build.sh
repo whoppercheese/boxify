@@ -97,7 +97,7 @@ install -m 755 "$REPO/deploy/pi/provision.sh" "$R/usr/lib/boxify/provision.sh"
 ln -sf /usr/local/bin/boxify-agent "$R/usr/lib/boxify/boxify-agent"
 ln -sfn /usr/share/boxify/sounds "$R/usr/lib/boxify/sounds"
 touch "$R/etc/boxify/firstboot"
-in_root systemctl enable -q boxify-firstboot.service boxify-bootlog.timer
+in_root systemctl enable -q boxify-firstboot.service boxify-bootlog.timer boxify-ssh.service
 
 # Raspberry Pi OS ships with NetworkManager's WLAN radio off until a country
 # is set in Raspberry Pi Imager; boxify sets the country itself.
