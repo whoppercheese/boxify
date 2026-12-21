@@ -88,7 +88,9 @@ With `BOXIFY_WEBHOOK_URL` set, the companion sends a JSON POST:
 - A problem must last about 4 minutes (several reports in a row) before it
   is sent – right after a start Spotify is not logged in yet.
 - Repeated every 6 hours while it lasts (undervoltage: once a day), and a
-  message with `state: resolved` (`severity: info`) when it is fine again.
+  message with `state: resolved` (`severity: info`) when it has been fine
+  for 15 minutes (a problem that comes and goes sends nothing in between).
+  Undervoltage right now and since the start count as one problem here.
   The state survives restarts of the companion.
 - A box that is switched off is not a problem and sends nothing.
 - **Send test message** on the status page checks the webhook.
