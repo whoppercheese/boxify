@@ -15,7 +15,7 @@ What you need to build a boxify box. Nothing here is exotic: a Raspberry Pi, a w
 | **RFID reader** | yes | USB reader in keyboard mode | See [RFID](#rfid-reader-and-cards). |
 | **RFID cards / tags** | yes | cards, key fobs, stickers – matching the reader's frequency | One per album/playlist, plus a few command cards (stop, next, previous, volume). |
 | **Power** | yes | official Pi power supply, or a power bank with ≥ 5 V / 2.5 A continuous | Undervoltage causes crashes and dropouts. Many power banks are too weak or switch off at low load. Use a short, thick USB cable. |
-| **Case** | – | wooden box, 3D print, toy box | Leave room for the speaker and make sure the reader is close to the surface where cards are placed (a few mm of wood is fine). |
+| **Case** | – | wooden box, 3D print ([parametric case](../hardware/case/README.md)), toy box | Leave room for the speaker and make sure the reader is close to the surface where cards are placed (a few mm of wood is fine). |
 | Buttons | optional, later | GPIO push buttons | Planned, not in the first release. |
 
 ## Audio
@@ -63,7 +63,7 @@ The box the project is developed on (converted from a Phoniebox):
 | RFID reader | neuftec USB RFID reader for EM4100 (125 kHz); reports as "SYC ID&IC USB Reader" (USB ID `ffff:0035`), keyboard mode, outputs a 10-digit number + Enter |
 | Cards | EM4100 125 kHz cards (ISO card size, 50-pack) |
 | Power | power bank inside the case; a USB extension cable (male/female) runs from its charging input to a socket drilled through the case, so it can be charged from outside without opening the box. Current power bank is **too weak** (undervoltage measured) and will be replaced. |
-| Case | *to be documented* |
+| Case | 3D-printed, see [hardware/case](../hardware/case/README.md) (draft) |
 
 **Power bank tips from the reference build:**
 - Charging while playing only works if the power bank supports **pass-through charging**; many switch their output off briefly when the charger is plugged in or out, which reboots the Pi.
