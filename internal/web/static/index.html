@@ -86,7 +86,7 @@
         <input type="range" name="max_volume" min="1" max="100"></label>
       <label><span data-i18n="startupVolume">Volume at start</span> <output data-for="startup_volume"></output>
         <input type="range" name="startup_volume" min="0" max="100"></label>
-      <label><span data-i18n="volumeStep">Volume step (cards)</span>
+      <label><span data-i18n="volumeStep">Volume step (cards and buttons)</span>
         <input type="number" name="volume_step" min="1" max="50"></label>
       <label><span data-i18n="swipeLock">Ignore the same card again for (seconds)</span>
         <input type="number" name="second_swipe_lock_seconds" min="0" max="60"></label>
@@ -96,6 +96,12 @@
       <label class="check"><input type="checkbox" name="click_sound"> <span data-i18n="clickSound">Click on every card</span></label>
       <button class="primary" type="submit" data-i18n="save">Save</button>
     </form>
+    <div class="card" id="buttons-card">
+      <h2 data-i18n="buttons">Buttons</h2>
+      <p class="muted small" data-i18n="buttonsHelp">Press a button on the box: it shows up here and lights up. Choose what it does – it applies right away.</p>
+      <ul id="button-list" class="list"></ul>
+      <p id="buttons-empty" class="muted small" data-i18n="noButtons">No button pressed yet. Buttons are optional; wiring and setup: docs/HARDWARE.md.</p>
+    </div>
   </section>
 
   <!-- MORE -->

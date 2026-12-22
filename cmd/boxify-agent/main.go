@@ -104,7 +104,15 @@ func run(args []string) error {
 
 	if cfg.Buttons.Enabled {
 		keys, _ := cfg.ButtonKeys() // checked in config.Load
-		btn := &buttons.Buttons{Keys: keys, Devices: cfg.Buttons.Devices, Log: log,
+		ag.ButtonDefaults = keys
+		codes := []uint16{}
+		for _, c := range buttons.KeyNames {
+			codes = append(codes, c)
+		}
+		for c := range keys {
+			codes = append(codes, c)
+		}
+		btn := &buttons.Buttons{Lookup: ag.Button, Codes: codes, Devices: cfg.Buttons.Devices, Log: log,
 			Command: func(ctx context.Context, cmd string) { ag.Command(ctx, cmd, 0) }}
 		go btn.Run(ctx)
 	}

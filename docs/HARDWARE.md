@@ -60,7 +60,7 @@ The kernel turns each button into a media key (`gpio-key` overlay, debounced by 
 | `power` – off, and on again | 3 | 5 | (`gpio-shutdown`) |
 | GND | | 6, 9, 14, 20, 25, 30, 34, 39 | |
 
-- **Pins to avoid:** GPIO 18–21 (I²S sound boards), 16 and 26 with a HiFiBerry MiniAmp (mute/shutdown, per the HiFiBerry docs), 2 and 3 when something uses I²C, 7–11 when an SPI reader is used later. Free on a Pi with a HiFiBerry DAC/MiniAmp: 4, 5, 6, 12, 13, 17, 22, 23, 24, 25, 27.
+- **Pins to avoid:** GPIO 18–21 (I²S sound boards), 16 and 26 with a HiFiBerry MiniAmp (mute/shutdown of the power stage, per [HiFiBerry](https://hifiberry.com/?p=64904)), 2 and 3 when something uses I²C, 7–11 when an SPI reader is used later. Free on a Pi with a HiFiBerry DAC/MiniAmp: 4, 5, 6, 12, 13, 17, 22, 23, 24, 25, 27.
 - **Power button:** only **GPIO 3** can switch a Pi on again after it was shut down (by the button or by the idle shutdown). Pressing it while the box runs shuts it down cleanly.
 - `play_pause` pauses and resumes; when the album has finished it starts the last card again.
 
@@ -73,17 +73,26 @@ buttons=vol_up:17,vol_down:27,next:22,prev:23,power:3
 
 This writes one line per button into the boxify block of `/boot/firmware/config.txt`, e.g. `dtoverlay=gpio-key,gpio=17,keycode=115,label=vol_up`; the buttons work after the next reboot. To add buttons to a box that is already set up, run `provision.sh` again with `BUTTONS=…` (e.g. `BUTTONS=default tools/deploy-pi.sh pi@boxify.local`), or add such lines by hand. Runs without `BUTTONS` keep the buttons; `BUTTONS=none` removes them.
 
-box-agent finds the button devices by itself (input devices with media keys that are not keyboards). Other keys or commands can be set in `agent.yaml`:
+**Assigning commands in the web UI:** *Settings → Buttons*. Press a button on the box: it appears in the list and lights up; choose what it does (applies right away). A new button starts with the command of its key from the table above, so `buttons=default` works without the web UI. Commands: those of command cards except "set volume", plus pause and continue, or nothing. Assignments are stored per box on the data partition and are part of the export/backup. *Forget* (trash icon) removes a button; pressed again it starts with its default.
+
+box-agent finds the button devices by itself (input devices with media keys that are not keyboards). The defaults for new buttons can be changed in `agent.yaml` (rarely needed):
 
 ```yaml
 buttons:
   enabled: true              # default
-  keys:                      # on top of the defaults (key name or code: command)
+  keys:                      # defaults for buttons the box hasn't seen yet
     KEY_F1: random_card
-    KEY_STOPCD: ""           # "" turns a key off
+    KEY_STOPCD: ""           # "" = does nothing
 ```
 
-A `gpio-key` line with `keycode=59` (KEY_F1) then gives a "random card" button. Commands: those of command cards except `vol_set`, plus `pause` and `resume`.
+### Parts for buttons
+
+| Part | Notes |
+|---|---|
+| Momentary push buttons, one per function | Arcade buttons (24 or 30 mm, with microswitch and 2.8 or 4.8 mm flat tabs) are sturdy and easy for small hands. Any normally-open push button works. |
+| Wires | One wire per button to its GPIO pin, plus one ground wire chained from button to button. Ready-made cables with flat connectors (often included with arcade button sets, including a "daisy chain" ground cable) avoid crimping. |
+| Connection to the Pi | Female jumper wires (Dupont) on the free header pins. A sound board on the header usually covers the pins: then solder the wires to the header pins on the **underside of the Pi**, or use a GPIO header doubler/splitter if there is room. |
+| Optional | Heat-shrink tubing; a 5th button on GPIO 3 as power button. |
 
 ## Network
 

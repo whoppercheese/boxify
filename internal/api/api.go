@@ -11,11 +11,13 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/whoppercheese/boxify/internal/agent"
+	"github.com/whoppercheese/boxify/internal/buttons"
 	"github.com/whoppercheese/boxify/internal/companion"
 	"github.com/whoppercheese/boxify/internal/librespot"
 	"github.com/whoppercheese/boxify/internal/network"
@@ -61,6 +63,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/cards", s.listCards)
 	mux.HandleFunc("PUT /api/v1/cards/{id}", s.putCard)
 	mux.HandleFunc("DELETE /api/v1/cards/{id}", s.deleteCard)
+	mux.HandleFunc("GET /api/v1/buttons", s.listButtons)
+	mux.HandleFunc("PUT /api/v1/buttons/{code}", s.putButton)
+	mux.HandleFunc("DELETE /api/v1/buttons/{code}", s.deleteButton)
 	mux.HandleFunc("GET /api/v1/settings", s.getSettings)
 	mux.HandleFunc("PUT /api/v1/settings", s.putSettings)
 	mux.HandleFunc("POST /api/v1/player/{cmd}", s.player)
@@ -159,6 +164,66 @@ func (s *Server) putCard(w http.ResponseWriter, r *http.Request) {
 func (s *Server) deleteCard(w http.ResponseWriter, r *http.Request) {
 	if err := s.Store.DeleteCard(r.PathValue("id")); err != nil {
 		status := http.StatusInternalServerError
+		if errors.Is(err, os.ErrNotExist) {
+			status = http.StatusNotFound
+		}
+		writeErr(w, status, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type buttonInfo struct {
+	store.Button
+	Name string `json:"name"`
+}
+
+// listButtons returns the buttons the box has seen and the last pressed one.
+func (s *Server) listButtons(w http.ResponseWriter, r *http.Request) {
+	out := []buttonInfo{}
+	for _, b := range s.Store.Buttons() {
+		out = append(out, buttonInfo{Button: b, Name: buttons.KeyName(b.Code)})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"buttons": out, "commands": store.ButtonCommands, "last_button": s.Agent.State().LastButton})
+}
+
+func buttonCode(r *http.Request) (uint16, error) {
+	n, err := strconv.ParseUint(r.PathValue("code"), 10, 16)
+	if err != nil {
+		return 0, errors.New("key code must be a number")
+	}
+	return uint16(n), nil
+}
+
+func (s *Server) putButton(w http.ResponseWriter, r *http.Request) {
+	code, err := buttonCode(r)
+	var req struct {
+		Command *string `json:"command"`
+	}
+	if err == nil {
+		if err = decode(r, &req); err == nil && req.Command == nil {
+			err = errors.New("command is required")
+		}
+	}
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	b := store.Button{Code: code, Command: *req.Command}
+	if err := s.Store.PutButton(b); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, buttonInfo{Button: b, Name: buttons.KeyName(code)})
+}
+
+func (s *Server) deleteButton(w http.ResponseWriter, r *http.Request) {
+	code, err := buttonCode(r)
+	if err == nil {
+		err = s.Store.DeleteButton(code)
+	}
+	if err != nil {
+		status := http.StatusBadRequest
 		if errors.Is(err, os.ErrNotExist) {
 			status = http.StatusNotFound
 		}

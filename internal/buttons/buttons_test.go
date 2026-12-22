@@ -52,7 +52,7 @@ func TestFind(t *testing.T) {
 	writeCaps(t, sys, "event2", "800000000 0 0")                                                    // KEY_NEXTSONG (163)
 	writeCaps(t, sys, "event3", "0")                                                                // no keys
 	writeCaps(t, sys, "event4", "1 0")                                                              // KEY_F... (64), not mapped
-	got := Find(sys, "/dev/input", DefaultKeys())
+	got := Find(sys, "/dev/input", []uint16{114, 115, 163})
 	want := []string{"/dev/input/event1", "/dev/input/event2"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
@@ -64,6 +64,10 @@ func key(code uint16, value int32) []byte {
 	binary.Write(&b, binary.LittleEndian, inputEvent{Type: evKey, Code: code, Value: value})
 	binary.Write(&b, binary.LittleEndian, inputEvent{}) // EV_SYN
 	return b.Bytes()
+}
+
+func lookup(m map[uint16]string) func(uint16) string {
+	return func(c uint16) string { return m[c] }
 }
 
 type recorder struct {
@@ -85,7 +89,7 @@ func (r *recorder) get() []string {
 
 func TestPresses(t *testing.T) {
 	rec := &recorder{}
-	b := &Buttons{Keys: DefaultKeys(), Command: rec.cmd}
+	b := &Buttons{Lookup: lookup(DefaultKeys()), Command: rec.cmd}
 	var in []byte
 	for _, c := range []uint16{163, 165, 164, 30 /* KEY_A: not mapped */, 115} {
 		in = append(in, key(c, 1)...)
@@ -103,7 +107,7 @@ func TestPresses(t *testing.T) {
 
 func TestHeldVolumeRepeats(t *testing.T) {
 	rec := &recorder{}
-	b := &Buttons{Keys: DefaultKeys(), Command: rec.cmd, RepeatDelay: 40 * time.Millisecond, RepeatInterval: 20 * time.Millisecond}
+	b := &Buttons{Lookup: lookup(DefaultKeys()), Command: rec.cmd, RepeatDelay: 40 * time.Millisecond, RepeatInterval: 20 * time.Millisecond}
 	pr, pw := io.Pipe()
 	done := make(chan error)
 	go func() { done <- b.read(context.Background(), pr) }()
@@ -141,7 +145,7 @@ func TestRunReopensDevices(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := &recorder{}
-	b := &Buttons{Keys: map[uint16]string{115: "next"}, Command: rec.cmd, SysDir: sys, DevDir: dev, Rescan: 20 * time.Millisecond}
+	b := &Buttons{Lookup: lookup(map[uint16]string{115: "next"}), Command: rec.cmd, SysDir: sys, DevDir: dev, Rescan: 20 * time.Millisecond}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go b.Run(ctx)
