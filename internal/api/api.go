@@ -185,7 +185,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, v)
 }
 
-// player runs pause, resume, stop, next, prev, vol_up, vol_down,
+// player runs pause, resume, play_pause, stop, next, prev, vol_up, vol_down,
 // shuffle_toggle, random_card, or volume ({"volume": n}).
 func (s *Server) player(w http.ResponseWriter, r *http.Request) {
 	cmd := r.PathValue("cmd")

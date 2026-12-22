@@ -50,7 +50,7 @@ Details, options and the reference build: [HARDWARE.md](HARDWARE.md).
 - Raspberry Pi 3B/3B+/4/5/Zero 2 W (arm64).
 - Audio: any ALSA output (HifiBerry DAC, USB sound card, headphone jack).
 - RFID: first release supports readers that act as a USB keyboard (most cheap 125 kHz/13.56 MHz USB readers). RC522 via SPI later, behind the same reader interface.
-- Optional later: GPIO buttons (volume, pause).
+- Optional: GPIO buttons (volume, next/previous, play/pause, power), turned into media keys by the `gpio-key` overlay; see [HARDWARE.md](HARDWARE.md#buttons).
 - Power: a supply/power bank with at least 5 V / 2.5 A continuous. The box reports undervoltage.
 
 ## 4. Box software
@@ -107,6 +107,7 @@ One Go binary (static, arm64), systemd service.
 | Command | Effect |
 |---|---|
 | `stop` | pause (position kept) |
+| `play_pause` | pause / resume; stopped: start the last card again |
 | `next` / `prev` | next/previous track |
 | `vol_up` / `vol_down` | volume ± step, capped at `max_volume` |
 | `vol_set:<n>` | volume n %, capped |
@@ -199,7 +200,7 @@ Importer (CLI and web UI upload of a tarball/SSH):
 ## 12. Later
 - Offline favourites (cached content on the box).
 - Local MP3s.
-- GPIO buttons, RC522 reader.
+- RC522 reader.
 - Prebuilt SD image with first-run wizard.
 - Several boxes per companion (already keyed by box name).
 

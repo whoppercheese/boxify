@@ -23,7 +23,7 @@ const (
 )
 
 // Commands a command card can trigger.
-var Commands = []string{"stop", "next", "prev", "vol_up", "vol_down", "vol_set", "shuffle_toggle", "random_card"}
+var Commands = []string{"stop", "play_pause", "next", "prev", "vol_up", "vol_down", "vol_set", "shuffle_toggle", "random_card"}
 
 type Card struct {
 	ID   string `json:"id"`

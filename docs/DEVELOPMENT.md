@@ -50,7 +50,7 @@ Any Linux machine/VM/container works:
 | `PUT` | `/api/v1/cards/{id}` | create/update: `{"kind":"content","uri":"spotify:album:…","title":"…","shuffle":false,"repeat":false,"resume":true}` or `{"kind":"command","command":"next"}` |
 | `DELETE` | `/api/v1/cards/{id}` | |
 | `GET`/`PUT` | `/api/v1/settings` | volume limits, swipe lock, idle shutdown, sounds |
-| `POST` | `/api/v1/player/{cmd}` | `pause`, `resume`, `stop`, `next`, `prev`, `vol_up`, `vol_down`, `shuffle_toggle`, `random_card`, `volume` (`{"volume": n}`) |
+| `POST` | `/api/v1/player/{cmd}` | `pause`, `resume`, `play_pause`, `stop`, `next`, `prev`, `vol_up`, `vol_down`, `shuffle_toggle`, `random_card`, `volume` (`{"volume": n}`) |
 | `GET` | `/api/v1/spotify/auth` | pairing link while go-librespot waits for a login |
 | `GET` | `/api/v1/spotify/search?type=albums&q=…` | search (`albums`, `playlists`, `shows`, `artists`) via go-librespot |
 | `GET` | `/api/v1/spotify/resolve?link=…` | share link or URI → URI, title (albums), cover, first tracks |
@@ -65,7 +65,9 @@ Any Linux machine/VM/container works:
 
 With `pin` set in the config, send it as `X-Boxify-Pin` (the web UI asks for it).
 
-Command cards: `stop`, `next`, `prev`, `vol_up`, `vol_down`, `vol_set` (with `arg`), `shuffle_toggle`, `random_card`.
+Command cards: `stop`, `play_pause`, `next`, `prev`, `vol_up`, `vol_down`, `vol_set` (with `arg`), `shuffle_toggle`, `random_card`.
+
+Buttons: [HARDWARE.md](HARDWARE.md#buttons). Without GPIO buttons, `evemu-play` or a USB keyboard's media keys can stand in for them (`internal/buttons` picks up any non-keyboard input device with media keys).
 
 ## Importing from a Phoniebox
 

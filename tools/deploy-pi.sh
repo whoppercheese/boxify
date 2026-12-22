@@ -14,7 +14,7 @@ cp "$root/deploy/pi/provision.sh" "$stage/"
 cp -r "$root/sounds" "$stage/"
 
 envs=()
-for v in BOX_NAME AUDIO ALSA_CARD READER_DEVICE SETUP_PASSWORD GO_LIBRESPOT_VERSION DATA_DIR REBOOT; do
+for v in BOX_NAME AUDIO ALSA_CARD READER_DEVICE BUTTONS SETUP_PASSWORD GO_LIBRESPOT_VERSION DATA_DIR REBOOT; do
   [ -n "${!v:-}" ] && envs+=("$v=$(printf %q "${!v}")")
 done
 

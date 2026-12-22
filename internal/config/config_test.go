@@ -47,3 +47,22 @@ func TestExampleConfigIsValid(t *testing.T) {
 		}
 	}
 }
+
+func TestButtonKeys(t *testing.T) {
+	c, err := Load(write(t, "buttons:\n  keys:\n    KEY_F1: random_card\n    \"165\": vol_up\n    KEY_STOPCD: \"\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Buttons.Enabled {
+		t.Error("buttons not enabled by default")
+	}
+	keys, _ := c.ButtonKeys()
+	if keys[59] != "random_card" || keys[165] != "vol_up" || keys[115] != "vol_up" || keys[166] != "" {
+		t.Fatalf("keys = %v", keys)
+	}
+	for _, bad := range []string{"KEY_NOPE: next", "KEY_F1: dance", "KEY_F1: vol_set"} {
+		if _, err := Load(write(t, "buttons:\n  keys:\n    "+bad+"\n")); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}

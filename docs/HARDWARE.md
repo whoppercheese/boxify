@@ -16,7 +16,7 @@ What you need to build a boxify box. Nothing here is exotic: a Raspberry Pi, a w
 | **RFID cards / tags** | yes | cards, key fobs, stickers – matching the reader's frequency | One per album/playlist, plus a few command cards (stop, next, previous, volume). |
 | **Power** | yes | official Pi power supply, or a power bank with ≥ 5 V / 2.5 A continuous | Undervoltage causes crashes and dropouts. Many power banks are too weak or switch off at low load. Use a short, thick USB cable. |
 | **Case** | – | wooden box, 3D print, toy box | Leave room for the speaker and make sure the reader is close to the surface where cards are placed (a few mm of wood is fine). |
-| Buttons | optional, later | GPIO push buttons | Planned, not in the first release. |
+| Buttons | optional | momentary push buttons (e.g. arcade buttons) | Volume, next/previous, play/pause, power – see [Buttons](#buttons). |
 
 ## Audio
 
@@ -42,6 +42,48 @@ boxify's first release supports **USB readers that behave like a keyboard**: the
 - Planned for later: RC522 (SPI, 13.56 MHz) and PN532 modules wired to the GPIO header, behind the same reader interface.
 
 **Cards:** plain white cards can be printed or covered with stickers (album cover, picture). Command cards (stop, next, previous, volume up/down, shuffle) are just ordinary cards assigned to a command in the web UI.
+
+## Buttons
+
+Buttons are optional; cards and command cards work without them. Each button is wired between a free GPIO pin and **GND** – no resistors, no extra board (the Pi's internal pull-up is used). Momentary buttons with flat connectors (arcade buttons) plus female jumper wires work without soldering.
+
+The kernel turns each button into a media key (`gpio-key` overlay, debounced by the kernel) and box-agent maps the keys to commands, so the volume limit applies as with cards. Holding a volume button keeps changing the volume.
+
+| Function | Default GPIO | Header pin | Key |
+|---|---|---|---|
+| `vol_up` – louder | 17 | 11 | `KEY_VOLUMEUP` |
+| `vol_down` – quieter | 27 | 13 | `KEY_VOLUMEDOWN` |
+| `next` – next track | 22 | 15 | `KEY_NEXTSONG` |
+| `prev` – previous track | 23 | 16 | `KEY_PREVIOUSSONG` |
+| `play_pause` | 24 | 18 | `KEY_PLAYPAUSE` |
+| `stop` | – | – | `KEY_STOPCD` |
+| `power` – off, and on again | 3 | 5 | (`gpio-shutdown`) |
+| GND | | 6, 9, 14, 20, 25, 30, 34, 39 | |
+
+- **Pins to avoid:** GPIO 18–21 (I²S sound boards), 16 and 26 with a HiFiBerry MiniAmp (mute/shutdown, per the HiFiBerry docs), 2 and 3 when something uses I²C, 7–11 when an SPI reader is used later. Free on a Pi with a HiFiBerry DAC/MiniAmp: 4, 5, 6, 12, 13, 17, 22, 23, 24, 25, 27.
+- **Power button:** only **GPIO 3** can switch a Pi on again after it was shut down (by the button or by the idle shutdown). Pressing it while the box runs shuts it down cleanly.
+- `play_pause` pauses and resumes; when the album has finished it starts the last card again.
+
+**Setup:** set `buttons=` in `boxify.txt` before the first start (SD image), or `BUTTONS=` for `provision.sh`:
+
+```
+buttons=default                                   # the default GPIOs above (without power)
+buttons=vol_up:17,vol_down:27,next:22,prev:23,power:3
+```
+
+This writes one line per button into the boxify block of `/boot/firmware/config.txt`, e.g. `dtoverlay=gpio-key,gpio=17,keycode=115,label=vol_up`; the buttons work after the next reboot. To add buttons to a box that is already set up, run `provision.sh` again with `BUTTONS=…` (e.g. `BUTTONS=default tools/deploy-pi.sh pi@boxify.local`), or add such lines by hand. Runs without `BUTTONS` keep the buttons; `BUTTONS=none` removes them.
+
+box-agent finds the button devices by itself (input devices with media keys that are not keyboards). Other keys or commands can be set in `agent.yaml`:
+
+```yaml
+buttons:
+  enabled: true              # default
+  keys:                      # on top of the defaults (key name or code: command)
+    KEY_F1: random_card
+    KEY_STOPCD: ""           # "" turns a key off
+```
+
+A `gpio-key` line with `keycode=59` (KEY_F1) then gives a "random card" button. Commands: those of command cards except `vol_set`, plus `pause` and `resume`.
 
 ## Network
 

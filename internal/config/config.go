@@ -8,6 +8,10 @@ package config
 import (
 	"fmt"
 	"os"
+	"slices"
+
+	"github.com/whoppercheese/boxify/internal/buttons"
+	"github.com/whoppercheese/boxify/internal/store"
 
 	"gopkg.in/yaml.v3"
 )
@@ -24,6 +28,7 @@ type Config struct {
 
 	Librespot Librespot `yaml:"librespot"`
 	Reader    Reader    `yaml:"reader"`
+	Buttons   Buttons   `yaml:"buttons"`
 	Sounds    Sounds    `yaml:"sounds"`
 	// Command run for idle shutdown. Empty disables shutdown.
 	ShutdownCommand []string `yaml:"shutdown_command"`
@@ -73,6 +78,20 @@ type Reader struct {
 	Device string `yaml:"device"`
 }
 
+// Buttons are GPIO buttons the kernel turns into media keys
+// (dtoverlay=gpio-key), see docs/HARDWARE.md.
+type Buttons struct {
+	// Read button devices. Harmless without buttons (default: on).
+	Enabled bool `yaml:"enabled"`
+	// Input devices, e.g. /dev/input/event1. Empty (default): found by
+	// themselves – input devices with media keys that are not keyboards.
+	Devices []string `yaml:"devices"`
+	// Extra or changed key → command mappings on top of the defaults, e.g.
+	// KEY_F1: random_card. The key is a name (KEY_...) or a key code; an
+	// empty command turns a default key off.
+	Keys map[string]string `yaml:"keys"`
+}
+
 type Sounds struct {
 	// Directory with ready.wav, unknown.wav, error.wav, ...
 	Dir string `yaml:"dir"`
@@ -89,7 +108,8 @@ func Default() Config {
 		Librespot: Librespot{
 			URL: "http://127.0.0.1:3678",
 		},
-		Reader: Reader{Type: "evdev", Device: "auto"},
+		Reader:  Reader{Type: "evdev", Device: "auto"},
+		Buttons: Buttons{Enabled: true},
 		Sounds: Sounds{
 			Dir:     "/usr/share/boxify/sounds",
 			Command: []string{"aplay", "-q"},
@@ -128,6 +148,9 @@ func (c Config) Validate() error {
 	default:
 		return fmt.Errorf("unknown reader.type %q (evdev, none)", c.Reader.Type)
 	}
+	if _, err := c.ButtonKeys(); err != nil {
+		return err
+	}
 	if c.DataDir == "" {
 		return fmt.Errorf("data_dir is required")
 	}
@@ -138,4 +161,27 @@ func (c Config) Validate() error {
 		return fmt.Errorf("network.setup_password must have at least 8 characters")
 	}
 	return nil
+}
+
+// ButtonKeys returns the key code → command map for the buttons: the
+// defaults with buttons.keys applied.
+func (c Config) ButtonKeys() (map[uint16]string, error) {
+	keys := buttons.DefaultKeys()
+	for k, cmd := range c.Buttons.Keys {
+		code, err := buttons.ParseKey(k)
+		if err != nil {
+			return nil, fmt.Errorf("buttons.keys: %w", err)
+		}
+		if cmd == "" {
+			delete(keys, code)
+			continue
+		}
+		// the command card commands without an argument, plus pause/resume
+		ok := cmd == "pause" || cmd == "resume" || slices.Contains(store.Commands, cmd) && cmd != "vol_set"
+		if !ok {
+			return nil, fmt.Errorf("buttons.keys: unknown command %q for %s", cmd, k)
+		}
+		keys[code] = cmd
+	}
+	return keys, nil
 }
