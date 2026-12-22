@@ -17,6 +17,13 @@
 # usb (USB sound card) or headphones (the Pi's 3.5 mm jack)
 audio=hifiberry-dac
 
+# Buttons wired to the Pi's GPIO pins (each between a pin and GND), as
+# function:GPIO number. Functions: vol_up, vol_down, next, prev, play_pause,
+# stop, power (power: GPIO 3 only, switches the box off and on again).
+# "default" = vol_up:17,vol_down:27,next:22,prev:23,play_pause:24
+# Read on the first start only. Default: no buttons
+#buttons=default
+
 # Password of the setup WLAN "boxify-setup" (8 to 63 characters)
 setup_password=boxify-setup
 

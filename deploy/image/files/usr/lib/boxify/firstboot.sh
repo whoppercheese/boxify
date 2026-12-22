@@ -28,6 +28,7 @@ AUDIO="$(get audio)"; AUDIO="${AUDIO:-hifiberry-dac}"
 SETUP_PASSWORD="$(get setup_password)"; SETUP_PASSWORD="${SETUP_PASSWORD:-boxify-setup}"
 READ_ONLY="$(get read_only)"; READ_ONLY="${READ_ONLY:-yes}"
 SERVER="$(get server)"
+BUTTONS="$(get buttons)"
 
 # cloud-init (Raspberry Pi Imager settings) may still install packages:
 # don't reboot in the middle of that.
@@ -74,7 +75,7 @@ fi
 /usr/lib/boxify/ssh.sh || true # also run here, the service starts after this one
 
 # 4. audio, agent config
-MODE=firstboot BOX_NAME="$(hostname)" AUDIO="$AUDIO" SETUP_PASSWORD="$SETUP_PASSWORD" \
+MODE=firstboot BOX_NAME="$(hostname)" AUDIO="$AUDIO" SETUP_PASSWORD="$SETUP_PASSWORD" BUTTONS="$BUTTONS" \
   /usr/lib/boxify/provision.sh || echo "WARNING: provision failed (exit $?)"
 
 # 4b. companion server in another network (in the home network the box

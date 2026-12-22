@@ -15,6 +15,11 @@ reader:
   # Find yours with: ls /dev/input/by-id/
   device: /dev/input/by-id/usb-YOUR_READER-event-kbd
 
+buttons:                        # GPIO buttons (docs/HARDWARE.md#buttons)
+  enabled: true                 # found by themselves; harmless without buttons
+  # keys:                       # extra/changed keys: name or code -> command
+  #   KEY_F1: random_card
+
 sounds:
   dir: /usr/share/boxify/sounds
   command: [aplay, -q, -D, default]

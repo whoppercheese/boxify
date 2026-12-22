@@ -28,6 +28,7 @@ import (
 
 	"github.com/whoppercheese/boxify/internal/agent"
 	"github.com/whoppercheese/boxify/internal/api"
+	"github.com/whoppercheese/boxify/internal/buttons"
 	"github.com/whoppercheese/boxify/internal/companion"
 	"github.com/whoppercheese/boxify/internal/config"
 	"github.com/whoppercheese/boxify/internal/librespot"
@@ -100,6 +101,13 @@ func run(args []string) error {
 		rd = reader.Evdev{Device: cfg.Reader.Device, Log: log}
 	}
 	go rd.Run(ctx, cards)
+
+	if cfg.Buttons.Enabled {
+		keys, _ := cfg.ButtonKeys() // checked in config.Load
+		btn := &buttons.Buttons{Keys: keys, Devices: cfg.Buttons.Devices, Log: log,
+			Command: func(ctx context.Context, cmd string) { ag.Command(ctx, cmd, 0) }}
+		go btn.Run(ctx)
+	}
 
 	events := make(chan librespot.Event, 64)
 	go lr.Events(ctx, events, func() { ag.Connected(ctx) })

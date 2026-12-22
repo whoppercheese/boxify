@@ -246,6 +246,19 @@ func (a *Agent) commandLocked(ctx context.Context, cmd string, arg int) Result {
 		if err == nil {
 			a.playing, a.paused = true, false
 		}
+	case "play_pause":
+		switch {
+		case a.playing:
+			return a.commandLocked(ctx, "pause", 0)
+		case a.paused:
+			return a.commandLocked(ctx, "resume", 0)
+		}
+		// stopped (finished, or after a playback error): start the last card again
+		card, ok := a.st.Card(a.activeCard)
+		if !ok || card.Kind != store.KindContent {
+			return Result{Result: ResultError, Reason: ReasonInvalid}
+		}
+		return a.startLocked(ctx, card)
 	case "next":
 		err = a.lr.Next(c)
 	case "prev":

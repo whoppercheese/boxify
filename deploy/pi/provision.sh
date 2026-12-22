@@ -14,6 +14,9 @@
 #   BOX_NAME          device name in Spotify / logs         (default: hostname)
 #   AUDIO             hifiberry-dac | usb | headphones       (default: hifiberry-dac)
 #   ALSA_CARD         ALSA card name for AUDIO=usb          (default: detected)
+#   BUTTONS           GPIO buttons, e.g. "vol_up:17,vol_down:27,next:22",
+#                     "default" or "none" (see docs/HARDWARE.md#buttons)
+#                                                            (default: keep the current ones)
 #   READER_DEVICE     /dev/input/by-id/...-event-kbd         (default: auto, found by the agent)
 #   SETUP_PASSWORD    password of the setup WLAN, 8+ chars   (default: boxify-setup)
 #   GO_LIBRESPOT_VERSION                                     (default: below)
@@ -27,6 +30,7 @@ if [ "$MODE" = image ]; then BOX_NAME="${BOX_NAME:-boxify}"; else BOX_NAME="${BO
 SETUP_PASSWORD="${SETUP_PASSWORD:-boxify-setup}"
 READER_DEVICE="${READER_DEVICE:-auto}"
 AUDIO="${AUDIO:-hifiberry-dac}"
+BUTTONS="${BUTTONS:-}"
 DATA_DIR="${DATA_DIR:-/data}"
 SRC="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_TXT=/boot/firmware/config.txt
@@ -118,13 +122,50 @@ metadata:
 EOF
 chown boxify:boxify "$DATA_DIR/go-librespot/config.yml"
 
+# --------------------------------------------------------------- buttons
+# Each button becomes a media key (gpio-key overlay); the agent maps the keys
+# to commands. A bad entry is skipped, so a typo in boxify.txt can't stop the
+# first boot.
+BUTTON_LINES=""
+case "$BUTTONS" in
+  "") # keep the buttons of an earlier run (an update without BUTTONS= must not remove them)
+    BUTTON_LINES="$(sed -n '/^# boxify begin$/,/^# boxify end$/{/^dtoverlay=gpio-\(key\|shutdown\),/p}' "$CONFIG_TXT" 2>/dev/null || true)"
+    [ -z "$BUTTON_LINES" ] || BUTTON_LINES=$'\n'"$BUTTON_LINES"
+    ;;
+  none) BUTTONS="" ;;
+  default) BUTTONS="vol_up:17,vol_down:27,next:22,prev:23,play_pause:24" ;;
+esac
+IFS=', ' read -r -a button_list <<< "$BUTTONS"
+for b in "${button_list[@]}"; do
+  [ -n "$b" ] || continue
+  name="${b%%:*}" pin="${b#*:}"
+  case "$name" in
+    vol_up) code=115 ;; vol_down) code=114 ;; next) code=163 ;; prev) code=165 ;;
+    play_pause) code=164 ;; stop) code=166 ;; power) code="" ;;
+    *) log "WARNING: buttons: unknown function '$name' (skipped)"; continue ;;
+  esac
+  if ! [[ "$pin" =~ ^[0-9]+$ ]] || [ "$pin" -lt 2 ] || [ "$pin" -gt 27 ]; then
+    log "WARNING: buttons: '$b' needs a GPIO number 2..27 (skipped)"; continue
+  fi
+  if [ "$AUDIO" = hifiberry-dac ] && [[ " 18 19 20 21 " == *" $pin "* ]]; then
+    log "WARNING: buttons: GPIO $pin is used by the sound board (skipped)"; continue
+  fi
+  if [ "$name" = power ]; then
+    [ "$pin" = 3 ] || log "WARNING: buttons: only a power button on GPIO 3 can switch the box on again"
+    BUTTON_LINES+=$'\n'"dtoverlay=gpio-shutdown,gpio_pin=$pin"
+  else
+    BUTTON_LINES+=$'\n'"dtoverlay=gpio-key,gpio=$pin,keycode=$code,label=$name"
+  fi
+  log "button: $name on GPIO $pin"
+done
+
 # --------------------------------------------------------------- audio
 log "audio: $AUDIO"
 set_block() { # replace the boxify block in config.txt
   local body="$1" tmp
   tmp="$(mktemp)"
   sed '/^# boxify begin$/,/^# boxify end$/d' "$CONFIG_TXT" > "$tmp"
-  printf '# boxify begin\n%s\n# boxify end\n' "$body" >> "$tmp"
+  printf '# boxify begin\n%s%s\n# boxify end\n' "$body" "$BUTTON_LINES" >> "$tmp"
   if ! cmp -s "$tmp" "$CONFIG_TXT"; then
     cp "$CONFIG_TXT" "$CONFIG_TXT.bak-boxify"
     cat "$tmp" > "$CONFIG_TXT"

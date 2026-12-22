@@ -480,3 +480,29 @@ func TestRestartAdoptsPlaybackSoSameCardPauses(t *testing.T) {
 		t.Fatal("playback restarted from the beginning")
 	}
 }
+
+func TestPlayPause(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	ctx := context.Background()
+	// nothing played yet
+	if r := e.ag.Command(ctx, "play_pause", 0); r.Result != ResultError || r.Reason != ReasonInvalid {
+		t.Fatalf("play_pause before any card: %+v", r)
+	}
+	e.put(store.Card{ID: "1111", Kind: store.KindContent, URI: album})
+	expect(t, e.card("1111"), ResultPlaying)
+	expect(t, e.ag.Command(ctx, "play_pause", 0), ResultCommand)
+	if s := e.ag.State(); s.Playing || !s.Paused {
+		t.Fatalf("after first play_pause: %+v", s)
+	}
+	expect(t, e.ag.Command(ctx, "play_pause", 0), ResultCommand)
+	if s := e.ag.State(); !s.Playing {
+		t.Fatalf("after second play_pause: %+v", s)
+	}
+	if _, ok := e.mock.LastCall("/player/resume"); !ok {
+		t.Fatal("no resume call")
+	}
+	// the album finished: play_pause starts the card again
+	e.event("stopped", `{}`)
+	expect(t, e.ag.Command(ctx, "play_pause", 0), ResultPlaying)
+}
