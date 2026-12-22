@@ -49,6 +49,9 @@ Any Linux machine/VM/container works:
 | `GET` | `/api/v1/cards` | all cards + last unknown card |
 | `PUT` | `/api/v1/cards/{id}` | create/update: `{"kind":"content","uri":"spotify:album:…","title":"…","shuffle":false,"repeat":false,"resume":true}` or `{"kind":"command","command":"next"}` |
 | `DELETE` | `/api/v1/cards/{id}` | |
+| `GET` | `/api/v1/buttons` | buttons seen by the box, possible commands, last pressed button |
+| `PUT` | `/api/v1/buttons/{code}` | `{"command": "next"}` (`""` = nothing) |
+| `DELETE` | `/api/v1/buttons/{code}` | forget a button |
 | `GET`/`PUT` | `/api/v1/settings` | volume limits, swipe lock, idle shutdown, sounds |
 | `POST` | `/api/v1/player/{cmd}` | `pause`, `resume`, `play_pause`, `stop`, `next`, `prev`, `vol_up`, `vol_down`, `shuffle_toggle`, `random_card`, `volume` (`{"volume": n}`) |
 | `GET` | `/api/v1/spotify/auth` | pairing link while go-librespot waits for a login |

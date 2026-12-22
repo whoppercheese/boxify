@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -24,6 +25,28 @@ const (
 
 // Commands a command card can trigger.
 var Commands = []string{"stop", "play_pause", "next", "prev", "vol_up", "vol_down", "vol_set", "shuffle_toggle", "random_card"}
+
+// ButtonCommands a button can run: the command card commands without an
+// argument, plus pause and resume. "" = the button does nothing.
+var ButtonCommands = []string{"", "play_pause", "pause", "resume", "stop", "next", "prev", "vol_up", "vol_down", "shuffle_toggle", "random_card"}
+
+// Button is a hardware button the box has seen, by its key code (see
+// internal/buttons), and the command it runs. Buttons are per box: they
+// are not synced, but part of the export.
+type Button struct {
+	Code    uint16 `json:"code"`
+	Command string `json:"command"`
+}
+
+func (b Button) Validate() error {
+	if b.Code == 0 || b.Code > 767 {
+		return fmt.Errorf("invalid key code %d", b.Code)
+	}
+	if !slices.Contains(ButtonCommands, b.Command) {
+		return fmt.Errorf("unknown button command %q", b.Command)
+	}
+	return nil
+}
 
 type Card struct {
 	ID   string `json:"id"`
@@ -134,6 +157,8 @@ type data struct {
 	// Deleted cards and when (so a box that was off cannot bring them back
 	// in a sync group). Kept for a year.
 	Deleted map[string]time.Time `json:"deleted,omitempty"`
+	// Hardware buttons by key code.
+	Buttons map[uint16]Button `json:"buttons,omitempty"`
 }
 
 const tombstoneAge = 365 * 24 * time.Hour
@@ -168,6 +193,7 @@ func Open(dir string) (*Store, error) {
 			Cards:    map[string]Card{},
 			Resume:   map[string]ResumePosition{},
 			Deleted:  map[string]time.Time{},
+			Buttons:  map[uint16]Button{},
 		},
 	}
 	b, err := os.ReadFile(s.path)
@@ -188,6 +214,9 @@ func Open(dir string) (*Store, error) {
 	}
 	if s.d.Deleted == nil {
 		s.d.Deleted = map[string]time.Time{}
+	}
+	if s.d.Buttons == nil {
+		s.d.Buttons = map[uint16]Button{}
 	}
 	return s, nil
 }
@@ -236,6 +265,55 @@ func (s *Store) SetSettings(v Settings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.d.Settings = v
+	return s.saveLocked()
+}
+
+// Button returns the button with this key code, if the box knows it.
+func (s *Store) Button(code uint16) (Button, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, ok := s.d.Buttons[code]
+	return b, ok
+}
+
+// Buttons returns all known buttons sorted by key code.
+func (s *Store) Buttons() []Button {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.buttonsLocked()
+}
+
+func (s *Store) buttonsLocked() []Button {
+	out := make([]Button, 0, len(s.d.Buttons))
+	for _, b := range s.d.Buttons {
+		out = append(out, b)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Code < out[j].Code })
+	return out
+}
+
+func (s *Store) PutButton(b Button) error {
+	if err := b.Validate(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if old, ok := s.d.Buttons[b.Code]; ok && old == b {
+		return nil
+	}
+	s.d.Buttons[b.Code] = b
+	return s.saveLocked()
+}
+
+// DeleteButton forgets a button: when it is pressed again it starts with
+// its default command.
+func (s *Store) DeleteButton(code uint16) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.d.Buttons[code]; !ok {
+		return os.ErrNotExist
+	}
+	delete(s.d.Buttons, code)
 	return s.saveLocked()
 }
 
@@ -349,15 +427,16 @@ type Export struct {
 	Version  int       `json:"version"`
 	Settings *Settings `json:"settings,omitempty"`
 	Cards    []Card    `json:"cards"`
+	Buttons  []Button  `json:"buttons,omitempty"`
 }
 
 func (s *Store) Export() Export {
 	set := s.Settings()
-	return Export{Version: 1, Settings: &set, Cards: s.Cards()}
+	return Export{Version: 1, Settings: &set, Cards: s.Cards(), Buttons: s.Buttons()}
 }
 
 // Import adds (or with replace: replaces all) cards and, if given, the
-// settings. Everything is validated first and written in one go.
+// settings and buttons. Everything is validated first and written in one go.
 func (s *Store) Import(e Export, replace bool) error {
 	for _, c := range e.Cards {
 		if err := c.Validate(); err != nil {
@@ -367,6 +446,11 @@ func (s *Store) Import(e Export, replace bool) error {
 	if e.Settings != nil {
 		if err := e.Settings.Validate(); err != nil {
 			return err
+		}
+	}
+	for _, b := range e.Buttons {
+		if err := b.Validate(); err != nil {
+			return fmt.Errorf("button %d: %w", b.Code, err)
 		}
 	}
 	s.mu.Lock()
@@ -394,6 +478,12 @@ func (s *Store) Import(e Export, replace bool) error {
 	}
 	if e.Settings != nil {
 		s.d.Settings = *e.Settings
+	}
+	if replace && len(e.Buttons) > 0 {
+		s.d.Buttons = map[uint16]Button{}
+	}
+	for _, b := range e.Buttons {
+		s.d.Buttons[b.Code] = b
 	}
 	return s.changedLocked()
 }

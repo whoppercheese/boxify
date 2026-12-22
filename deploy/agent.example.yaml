@@ -17,7 +17,7 @@ reader:
 
 buttons:                        # GPIO buttons (docs/HARDWARE.md#buttons)
   enabled: true                 # found by themselves; harmless without buttons
-  # keys:                       # extra/changed keys: name or code -> command
+  # keys:                       # defaults for new buttons (afterwards: web UI)
   #   KEY_F1: random_card
 
 sounds:

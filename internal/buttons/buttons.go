@@ -42,6 +42,16 @@ var KeyNames = map[string]uint16{
 	"KEY_F6":           64,
 }
 
+// KeyName returns the name of a key code (KEY_VOLUMEUP), or "KEY_<code>".
+func KeyName(code uint16) string {
+	for n, c := range KeyNames {
+		if c == code {
+			return n
+		}
+	}
+	return "KEY_" + strconv.Itoa(int(code))
+}
+
 // DefaultKeys maps the media keys to commands.
 func DefaultKeys() map[uint16]string {
 	return map[uint16]string{
@@ -76,13 +86,17 @@ var repeating = map[string]bool{"vol_up": true, "vol_down": true}
 var keyboardKeys = []uint16{2 /* KEY_1 */, 30 /* KEY_A */}
 
 type Buttons struct {
-	// Key code → command.
-	Keys map[uint16]string
+	// Lookup returns the command for a pressed key ("" = none); called on
+	// every press, so changes in the web UI apply right away.
+	Lookup func(code uint16) string
 	// Runs a command; called from the device goroutines.
 	Command func(ctx context.Context, cmd string)
 	Log     *slog.Logger
+	// Key codes that mark an input device as buttons (default: all of
+	// KeyNames).
+	Codes []uint16
 	// Fixed input devices; empty = find them (input devices that send one of
-	// Keys and are not keyboards), and keep looking.
+	// Codes and are not keyboards), and keep looking.
 	Devices []string
 
 	// For tests; defaults /sys/class/input, /dev/input, 5 s, 500 ms, 250 ms.
@@ -95,6 +109,11 @@ type Buttons struct {
 func (b *Buttons) defaults() {
 	if b.Log == nil {
 		b.Log = slog.Default()
+	}
+	if b.Codes == nil {
+		for _, c := range KeyNames {
+			b.Codes = append(b.Codes, c)
+		}
 	}
 	if b.SysDir == "" {
 		b.SysDir = "/sys/class/input"
@@ -114,8 +133,8 @@ func (b *Buttons) defaults() {
 }
 
 // Find returns the button devices: event devices whose key capabilities
-// include one of keys but no keyboard keys.
-func Find(sysDir, devDir string, keys map[uint16]string) []string {
+// include one of codes but no keyboard keys.
+func Find(sysDir, devDir string, codes []uint16) []string {
 	matches, _ := filepath.Glob(filepath.Join(sysDir, "event*"))
 	sort.Strings(matches)
 	var out []string
@@ -128,11 +147,8 @@ func Find(sysDir, devDir string, keys map[uint16]string) []string {
 		if caps.has(keyboardKeys...) {
 			continue
 		}
-		for k := range keys {
-			if caps.has(k) {
-				out = append(out, filepath.Join(devDir, filepath.Base(m)))
-				break
-			}
+		if caps.has(codes...) {
+			out = append(out, filepath.Join(devDir, filepath.Base(m)))
 		}
 	}
 	return out
@@ -170,7 +186,7 @@ func (b *Buttons) Run(ctx context.Context) {
 	scan := func() {
 		devs := b.Devices
 		if len(devs) == 0 {
-			devs = Find(b.SysDir, b.DevDir, b.Keys)
+			devs = Find(b.SysDir, b.DevDir, b.Codes)
 		}
 		for _, dev := range devs {
 			mu.Lock()
@@ -239,16 +255,16 @@ func (b *Buttons) read(ctx context.Context, r io.Reader) error {
 		if err := binary.Read(r, binary.LittleEndian, &ev); err != nil {
 			return err
 		}
-		if ev.Type != evKey {
-			continue
-		}
-		cmd, ok := b.Keys[ev.Code]
-		if !ok || cmd == "" {
+		if ev.Type != evKey || ev.Code < 59 { // ignore Esc, letters, digits, Enter …
 			continue
 		}
 		switch ev.Value {
 		case 1: // press
+			cmd := b.Lookup(ev.Code)
 			b.Log.Debug("button", "key", ev.Code, "command", cmd)
+			if cmd == "" {
+				continue
+			}
 			b.Command(ctx, cmd)
 			if repeating[cmd] && held[ev.Code] == nil {
 				release, cancel := context.WithCancel(ctx)

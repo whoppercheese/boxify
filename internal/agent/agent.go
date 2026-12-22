@@ -69,6 +69,9 @@ type Agent struct {
 
 	// Now is the clock (replaceable in tests).
 	Now func() time.Time
+	// ButtonDefaults: key code → command for buttons the box has not seen
+	// yet (set before Run).
+	ButtonDefaults map[uint16]string
 
 	mu            sync.Mutex
 	loggedIn      bool
@@ -87,8 +90,15 @@ type Agent struct {
 	lastActivity  time.Time
 	lastResumeAt  time.Time
 	lastSeen      LastSeen
+	lastButton    LastButton
 	errTimes      []time.Time
 	shutdownDone  bool
+}
+
+// LastButton is the button pressed last (for assigning it in the web UI).
+type LastButton struct {
+	Code uint16    `json:"code,omitempty"`
+	At   time.Time `json:"at,omitzero"`
 }
 
 type LastSeen struct {
@@ -220,6 +230,24 @@ func (a *Agent) failLocked(cardID string, err error) Result {
 }
 
 // ---------------------------------------------------------------- commands
+
+// Button is called for every button press and returns the command to run
+// ("" = none). A button pressed for the first time is stored with its
+// default command, so it shows up in the web UI and can be changed there.
+func (a *Agent) Button(code uint16) string {
+	a.mu.Lock()
+	a.lastButton = LastButton{Code: code, At: a.Now()}
+	a.mu.Unlock()
+	if b, ok := a.st.Button(code); ok {
+		return b.Command
+	}
+	b := store.Button{Code: code, Command: a.ButtonDefaults[code]}
+	if err := a.st.PutButton(b); err != nil {
+		a.log.Warn("store button", "code", code, "err", err)
+	}
+	a.log.Info("new button", "code", code, "command", b.Command)
+	return b.Command
+}
 
 // Command runs a player command (from a command card or the API).
 func (a *Agent) Command(ctx context.Context, cmd string, arg int) Result {
@@ -549,18 +577,19 @@ func (a *Agent) Run(ctx context.Context, cards <-chan string, events <-chan libr
 // ---------------------------------------------------------------- state
 
 type State struct {
-	LoggedIn   bool     `json:"logged_in"`
-	Playing    bool     `json:"playing"`
-	Paused     bool     `json:"paused"`
-	Stopped    bool     `json:"stopped"`
-	Volume     int      `json:"volume"`
-	MaxVolume  int      `json:"max_volume"`
-	ActiveCard string   `json:"active_card,omitempty"`
-	ActiveURI  string   `json:"active_uri,omitempty"`
-	TrackURI   string   `json:"track_uri,omitempty"`
-	TrackName  string   `json:"track_name,omitempty"`
-	LastSeen   LastSeen `json:"last_seen"`
-	IdleSince  string   `json:"idle_since,omitempty"`
+	LoggedIn   bool       `json:"logged_in"`
+	Playing    bool       `json:"playing"`
+	Paused     bool       `json:"paused"`
+	Stopped    bool       `json:"stopped"`
+	Volume     int        `json:"volume"`
+	MaxVolume  int        `json:"max_volume"`
+	ActiveCard string     `json:"active_card,omitempty"`
+	ActiveURI  string     `json:"active_uri,omitempty"`
+	TrackURI   string     `json:"track_uri,omitempty"`
+	TrackName  string     `json:"track_name,omitempty"`
+	LastSeen   LastSeen   `json:"last_seen"`
+	LastButton LastButton `json:"last_button"`
+	IdleSince  string     `json:"idle_since,omitempty"`
 }
 
 func (a *Agent) State() State {
@@ -570,7 +599,7 @@ func (a *Agent) State() State {
 		LoggedIn: a.loggedIn, Playing: a.playing, Paused: a.paused, Stopped: a.stopped,
 		Volume: a.volume, MaxVolume: a.st.Settings().MaxVolume,
 		ActiveCard: a.activeCard, ActiveURI: a.activeURI,
-		TrackURI: a.trackURI, TrackName: a.trackName, LastSeen: a.lastSeen,
+		TrackURI: a.trackURI, TrackName: a.trackName, LastSeen: a.lastSeen, LastButton: a.lastButton,
 	}
 	if !a.playing {
 		s.IdleSince = a.lastActivity.Format(time.RFC3339)

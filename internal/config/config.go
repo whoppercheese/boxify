@@ -86,9 +86,10 @@ type Buttons struct {
 	// Input devices, e.g. /dev/input/event1. Empty (default): found by
 	// themselves – input devices with media keys that are not keyboards.
 	Devices []string `yaml:"devices"`
-	// Extra or changed key → command mappings on top of the defaults, e.g.
-	// KEY_F1: random_card. The key is a name (KEY_...) or a key code; an
-	// empty command turns a default key off.
+	// Extra or changed default key → command mappings, e.g. KEY_F1:
+	// random_card. The key is a name (KEY_...) or a key code; an empty
+	// command turns a default key off. Only for buttons the box has not seen
+	// yet: afterwards the web UI decides.
 	Keys map[string]string `yaml:"keys"`
 }
 
@@ -163,8 +164,9 @@ func (c Config) Validate() error {
 	return nil
 }
 
-// ButtonKeys returns the key code → command map for the buttons: the
-// defaults with buttons.keys applied.
+// ButtonKeys returns the default key code → command map for buttons the box
+// has not seen yet: the built-in defaults with buttons.keys applied. Once
+// seen, a button's command is stored and changed in the web UI.
 func (c Config) ButtonKeys() (map[uint16]string, error) {
 	keys := buttons.DefaultKeys()
 	for k, cmd := range c.Buttons.Keys {
@@ -176,9 +178,7 @@ func (c Config) ButtonKeys() (map[uint16]string, error) {
 			delete(keys, code)
 			continue
 		}
-		// the command card commands without an argument, plus pause/resume
-		ok := cmd == "pause" || cmd == "resume" || slices.Contains(store.Commands, cmd) && cmd != "vol_set"
-		if !ok {
+		if !slices.Contains(store.ButtonCommands, cmd) {
 			return nil, fmt.Errorf("buttons.keys: unknown command %q for %s", cmd, k)
 		}
 		keys[code] = cmd

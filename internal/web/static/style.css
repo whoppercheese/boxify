@@ -80,6 +80,9 @@ output { float:right; color: var(--muted); }
 .badge { font-size:.72rem; padding:2px 7px; border-radius:99px; background: var(--line); color: var(--muted); }
 .badge.warn { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
 .list .actions { display:flex; gap:4px; }
+.list .meta select { margin-top:6px; }
+.list li.flash { animation: flash 2.5s ease-out; }
+@keyframes flash { from { box-shadow: 0 0 0 3px var(--warm); } to { box-shadow: 0 0 0 3px transparent; } }
 .list .actions button { padding:8px 10px; }
 
 /* editor */

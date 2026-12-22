@@ -188,3 +188,34 @@ func TestSync(t *testing.T) {
 		t.Fatal("tombstones not saved")
 	}
 }
+
+func TestButtons(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Open(dir)
+	if err := s.PutButton(Button{Code: 115, Command: "vol_up"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []Button{{Code: 0, Command: "next"}, {Code: 115, Command: "vol_set"}, {Code: 115, Command: "x"}} {
+		if s.PutButton(bad) == nil {
+			t.Errorf("%+v accepted", bad)
+		}
+	}
+	s2, _ := Open(dir) // persisted
+	if b, ok := s2.Button(115); !ok || b.Command != "vol_up" {
+		t.Fatalf("reloaded: %+v %v", b, ok)
+	}
+	// import: merged, with replace the old buttons go
+	e := Export{Buttons: []Button{{Code: 163, Command: "next"}}}
+	if err := s2.Import(e, false); err != nil || len(s2.Buttons()) != 2 {
+		t.Fatalf("merge: %v %v", err, s2.Buttons())
+	}
+	if err := s2.Import(e, true); err != nil || len(s2.Buttons()) != 1 {
+		t.Fatalf("replace: %v %v", err, s2.Buttons())
+	}
+	if s2.Import(Export{Buttons: []Button{{Code: 1, Command: "dance"}}}, false) == nil {
+		t.Error("bad button imported")
+	}
+	if err := s2.DeleteButton(163); err != nil || len(s2.Buttons()) != 0 {
+		t.Fatalf("delete: %v", err)
+	}
+}

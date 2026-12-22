@@ -7,7 +7,7 @@ const I18N = {
     tabNow: "Now", tabCards: "Cards", tabSettings: "Settings", tabMore: "More",
     nothingPlaying: "Nothing playing", paused: "Paused", maxVolumeNote: "Limit: {n} %",
     filterCards: "Filter", newCard: "New card", noCards: "No cards yet. Put a card on the box and tap “New card”.",
-    maxVolume: "Maximum volume", startupVolume: "Volume at start", volumeStep: "Volume step (cards)",
+    maxVolume: "Maximum volume", startupVolume: "Volume at start", volumeStep: "Volume step (cards and buttons)",
     swipeLock: "Ignore the same card again for (seconds)", idleShutdown: "Switch off after idle minutes (0 = never)",
     soundsEnabled: "Status sounds", clickSound: "Click on every card", save: "Save", saved: "Saved", cancel: "Cancel",
     backup: "Backup", backupHelp: "Cards and settings as a JSON file.", export: "Export", importFile: "Import file",
@@ -21,6 +21,12 @@ const I18N = {
     command: "Command", volumePercent: "Volume (%)",
     cmd_stop: "Stop (pause)", cmd_play_pause: "Play/pause", cmd_next: "Next track", cmd_prev: "Previous track", cmd_vol_up: "Louder", cmd_vol_down: "Quieter",
     cmd_vol_set: "Set volume", cmd_shuffle_toggle: "Shuffle on/off", cmd_random_card: "Random card",
+    cmd_pause: "Pause", cmd_resume: "Continue", cmd_: "Nothing",
+    buttons: "Buttons", buttonsHelp: "Press a button on the box: it shows up here and lights up. Choose what it does – it applies right away.",
+    noButtons: "No button pressed yet. Buttons are optional; wiring and setup: docs/HARDWARE.md.",
+    buttonForget: "Forget", buttonForgetConfirm: "Forget this button? When it is pressed again it starts with its default.",
+    buttonName: "Button {name}", key_KEY_VOLUMEUP: "Louder button", key_KEY_VOLUMEDOWN: "Quieter button", key_KEY_NEXTSONG: "Next button",
+    key_KEY_PREVIOUSSONG: "Back button", key_KEY_PLAYPAUSE: "Play/pause button", key_KEY_STOPCD: "Stop button",
     newCardSeen: "New card {id} detected.", assign: "Assign", play: "Play", edit: "Edit", del: "Delete",
     confirmDelete: "Delete card {id}?", deleted: "Deleted", broken: "not playable",
     pickContent: "Choose something to play (search or paste a link).", searching: "Searching…", noResults: "No results",
@@ -65,7 +71,7 @@ const I18N = {
     tabNow: "Jetzt", tabCards: "Karten", tabSettings: "Einstellungen", tabMore: "Mehr",
     nothingPlaying: "Es läuft nichts", paused: "Pausiert", maxVolumeNote: "Grenze: {n} %",
     filterCards: "Filtern", newCard: "Neue Karte", noCards: "Noch keine Karten. Karte auf die Box legen und „Neue Karte“ tippen.",
-    maxVolume: "Maximale Lautstärke", startupVolume: "Lautstärke beim Start", volumeStep: "Lautstärke-Schritt (Karten)",
+    maxVolume: "Maximale Lautstärke", startupVolume: "Lautstärke beim Start", volumeStep: "Lautstärke-Schritt (Karten und Tasten)",
     swipeLock: "Gleiche Karte ignorieren für (Sekunden)", idleShutdown: "Ausschalten nach Minuten ohne Musik (0 = nie)",
     soundsEnabled: "Signaltöne", clickSound: "Klick bei jeder Karte", save: "Speichern", saved: "Gespeichert", cancel: "Abbrechen",
     backup: "Sicherung", backupHelp: "Karten und Einstellungen als JSON-Datei.", export: "Exportieren", importFile: "Datei importieren",
@@ -79,6 +85,12 @@ const I18N = {
     command: "Befehl", volumePercent: "Lautstärke (%)",
     cmd_stop: "Stopp (Pause)", cmd_play_pause: "Abspielen/Pause", cmd_next: "Nächster Titel", cmd_prev: "Vorheriger Titel", cmd_vol_up: "Lauter", cmd_vol_down: "Leiser",
     cmd_vol_set: "Lautstärke setzen", cmd_shuffle_toggle: "Zufall an/aus", cmd_random_card: "Zufällige Karte",
+    cmd_pause: "Pause", cmd_resume: "Weiterspielen", cmd_: "Nichts",
+    buttons: "Tasten", buttonsHelp: "Drück eine Taste an der Box: Sie erscheint hier und leuchtet kurz auf. Dann auswählen, was sie tut – gilt sofort.",
+    noButtons: "Noch keine Taste gedrückt. Tasten sind optional; Verkabelung und Einrichtung: docs/HARDWARE.md.",
+    buttonForget: "Vergessen", buttonForgetConfirm: "Diese Taste vergessen? Beim nächsten Drücken hat sie wieder ihre Standardbelegung.",
+    buttonName: "Taste {name}", key_KEY_VOLUMEUP: "Lauter-Taste", key_KEY_VOLUMEDOWN: "Leiser-Taste", key_KEY_NEXTSONG: "Weiter-Taste",
+    key_KEY_PREVIOUSSONG: "Zurück-Taste", key_KEY_PLAYPAUSE: "Play/Pause-Taste", key_KEY_STOPCD: "Stopp-Taste",
     newCardSeen: "Neue Karte {id} erkannt.", assign: "Zuordnen", play: "Abspielen", edit: "Bearbeiten", del: "Löschen",
     confirmDelete: "Karte {id} löschen?", deleted: "Gelöscht", broken: "nicht abspielbar",
     pickContent: "Bitte etwas zum Abspielen wählen (suchen oder Link einfügen).", searching: "Suche…", noResults: "Nichts gefunden",
@@ -193,7 +205,7 @@ function showTab(name) {
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach(s => s.classList.toggle("active", s.id === "tab-" + name));
   if (name === "cards") loadCards();
-  if (name === "settings") loadSettings();
+  if (name === "settings") { loadSettings(); loadButtons(); }
   if (name === "more") loadMore();
 }
 
@@ -246,6 +258,13 @@ function renderState() {
     editorSeenAt = s.last_seen.at;
   }
   renderBanners();
+  // buttons: a press shows up (and lights up) in the settings tab
+  const lb = s.last_button;
+  if (lb && lb.at && lb.at !== buttonSeenAt) {
+    const first = buttonSeenAt === undefined;
+    buttonSeenAt = lb.at;
+    if (!first && $("#tab-settings").classList.contains("active")) loadButtons(lb.code);
+  }
 }
 function renderBanners() {
   const b = $("#banners"); b.replaceChildren();
@@ -460,6 +479,38 @@ $("#settings-form").addEventListener("submit", async ev => {
   try { await api("PUT", "/settings", body); toast(t("saved")); }
   catch (e) { toast(t("errorPrefix") + e.message); }
 });
+
+// ------------------------------------------------------------------ buttons
+let buttonSeenAt; // undefined until the first state
+async function loadButtons(flash) {
+  try {
+    const data = await api("GET", "/buttons");
+    const list = $("#button-list"); list.replaceChildren();
+    $("#buttons-empty").hidden = data.buttons.length > 0;
+    for (const b of data.buttons) {
+      const name = (I18N[LANG]["key_" + b.name] ?? I18N.en["key_" + b.name]) ? t("key_" + b.name) : t("buttonName", { name: b.name.replace(/^KEY_/, "") });
+      const sel = el("select", { "aria-label": name },
+        ...data.commands.map(c => el("option", { value: c }, t("cmd_" + c))));
+      sel.value = b.command;
+      sel.addEventListener("change", async () => {
+        try { await api("PUT", "/buttons/" + b.code, { command: sel.value }); toast(t("saved")); }
+        catch (e) { toast(t("errorPrefix") + e.message); sel.value = b.command; }
+      });
+      const li = el("li", { class: b.code === flash ? "flash" : "" },
+        el("div", { class: "thumb" }, icon("command")),
+        el("div", { class: "meta" }, el("div", {}, name), sel),
+        el("div", { class: "actions" },
+          el("button", { class: "danger", title: t("buttonForget"), "aria-label": t("buttonForget"), onclick: () => forgetButton(b) }, icon("trash"))));
+      list.append(li);
+      if (b.code === flash) li.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  } catch (e) { toast(t("errorPrefix") + e.message); }
+}
+async function forgetButton(b) {
+  if (!confirm(t("buttonForgetConfirm"))) return;
+  try { await api("DELETE", "/buttons/" + b.code); loadButtons(); }
+  catch (e) { toast(t("errorPrefix") + e.message); }
+}
 
 // ------------------------------------------------------------------ more
 // Refreshes every 5 s while the tab is open: after the box changed WLAN,

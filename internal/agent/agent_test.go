@@ -506,3 +506,25 @@ func TestPlayPause(t *testing.T) {
 	e.event("stopped", `{}`)
 	expect(t, e.ag.Command(ctx, "play_pause", 0), ResultPlaying)
 }
+
+func TestButtonsLearnDefaultsThenStored(t *testing.T) {
+	e := newEnv(t)
+	e.ag.ButtonDefaults = map[uint16]string{115: "vol_up"}
+	if c := e.ag.Button(115); c != "vol_up" {
+		t.Fatalf("first press = %q", c)
+	}
+	if c := e.ag.Button(59); c != "" { // unknown key: stored without a command
+		t.Fatalf("unknown key = %q", c)
+	}
+	if lb := e.ag.State().LastButton; lb.Code != 59 || !lb.At.Equal(e.clock) {
+		t.Fatalf("last button = %+v", lb)
+	}
+	if got := e.st.Buttons(); len(got) != 2 || got[0] != (store.Button{Code: 59}) || got[1] != (store.Button{Code: 115, Command: "vol_up"}) {
+		t.Fatalf("stored = %v", got)
+	}
+	// changed in the web UI: the stored command wins over the default
+	e.st.PutButton(store.Button{Code: 115, Command: "next"})
+	if c := e.ag.Button(115); c != "next" {
+		t.Fatalf("after change = %q", c)
+	}
+}

@@ -283,3 +283,38 @@ func TestWifiUnavailableAndCaptive(t *testing.T) {
 		t.Fatalf("add: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestButtons(t *testing.T) {
+	srv, _ := setup(t, "")
+	u := srv.URL + "/api/v1/buttons"
+	if code, out := call(t, "GET", u, "", ""); code != 200 || len(out["buttons"].([]any)) != 0 {
+		t.Fatalf("list: %d %v", code, out)
+	}
+	if code, out := call(t, "PUT", u+"/115", `{"command":"random_card"}`, ""); code != 200 || out["name"] != "KEY_VOLUMEUP" {
+		t.Fatalf("put: %d %v", code, out)
+	}
+	if code, _ := call(t, "PUT", u+"/163", `{"command":""}`, ""); code != 200 {
+		t.Fatalf("put off: %d", code)
+	}
+	for _, bad := range [][2]string{{"/115", `{"command":"dance"}`}, {"/115", `{"command":"vol_set"}`}, {"/115", `{}`}, {"/x", `{"command":"next"}`}, {"/0", `{"command":"next"}`}} {
+		if code, _ := call(t, "PUT", u+bad[0], bad[1], ""); code != 400 {
+			t.Errorf("PUT %s %s: %d", bad[0], bad[1], code)
+		}
+	}
+	_, out := call(t, "GET", u, "", "")
+	bs := out["buttons"].([]any)
+	if len(bs) != 2 || bs[0].(map[string]any)["command"] != "random_card" || bs[1].(map[string]any)["command"] != "" {
+		t.Fatalf("buttons = %v", bs)
+	}
+	if code, _ := call(t, "DELETE", u+"/115", "", ""); code != 204 {
+		t.Fatalf("delete: %d", code)
+	}
+	if code, _ := call(t, "DELETE", u+"/115", "", ""); code != 404 {
+		t.Fatalf("delete again: %d", code)
+	}
+	// buttons are part of the export
+	_, exp := call(t, "GET", srv.URL+"/api/v1/export", "", "")
+	if b := exp["buttons"].([]any); len(b) != 1 {
+		t.Fatalf("export buttons = %v", b)
+	}
+}
