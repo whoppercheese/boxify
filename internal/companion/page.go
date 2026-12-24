@@ -41,7 +41,7 @@ var pageText = map[string]map[string]string{
 		"trash": "Trash (30 days)", "deletedBy": "deleted on %s", "restoreCard": "restore", "group": "Group", "newGroup": "or new group", "move": "Move", "save": "Save", "spotifyBackup": "Spotify login on the server", "spotifyBackupYes": "kept, last update", "spotifyBackupNo": "not kept (switch on in the box: More → Server)", "rename": "Rename", "nameNew": "Name (for a new box; “replaces” keeps the old name)",
 		"server": "Server", "sBoxes": "boxes", "sOnline": "online", "sProblems": "problems", "secWaiting": "Waiting to be added", "secBoxes": "Boxes",
 		"on": "online", "off": "off", "sWarn": "check", "sNever": "new", "notifyWebhook": "Webhook", "notifyActive": "active", "notifyInactive": "off",
-		"spotifyBackupShort": "Spotify backup", "spotifyBackupNoShort": "not kept (box: More → Server)",
+		"offHint": "Switched off or not reachable – the values are from the last report.", "spotifyBackupShort": "Spotify backup", "spotifyBackupNoShort": "not kept (box: More → Server)",
 		"none2": "No boxes yet. A box with this server's address (More → Server in its web page) shows up here to be added.",
 	},
 	"de": {
@@ -75,7 +75,7 @@ var pageText = map[string]map[string]string{
 		"trash": "Papierkorb (30 Tage)", "deletedBy": "gelöscht auf %s", "restoreCard": "wiederherstellen", "group": "Gruppe", "newGroup": "oder neue Gruppe", "move": "Verschieben", "save": "Speichern", "spotifyBackup": "Spotify-Anmeldung auf dem Server", "spotifyBackupYes": "gesichert, zuletzt aktualisiert", "spotifyBackupNo": "nicht gesichert (auf der Box einschalten: Mehr → Server)", "rename": "Umbenennen", "nameNew": "Name (für eine neue Box; „ersetzt“ behält den alten Namen)",
 		"server": "Server", "sBoxes": "Boxen", "sOnline": "online", "sProblems": "Probleme", "secWaiting": "Wartet auf Aufnahme", "secBoxes": "Boxen",
 		"on": "online", "off": "aus", "sWarn": "prüfen", "sNever": "neu", "notifyWebhook": "Webhook", "notifyActive": "aktiv", "notifyInactive": "aus",
-		"spotifyBackupShort": "Spotify-Sicherung", "spotifyBackupNoShort": "aus (Box: Mehr → Server)",
+		"offHint": "Ausgeschaltet oder nicht erreichbar – die Werte sind von der letzten Meldung.", "spotifyBackupShort": "Spotify-Sicherung", "spotifyBackupNoShort": "aus (Box: Mehr → Server)",
 		"none2": "Noch keine Boxen. Eine Box mit der Adresse dieses Servers (Mehr → Server in ihrer Weboberfläche) erscheint hier zum Aufnehmen.",
 	},
 }
@@ -231,7 +231,7 @@ footer{color:var(--muted);font-size:.85em;margin-top:30px;text-align:center}
 <span class="pill plain">{{.Group}}</span>
 </div>
 {{if not .Seen}}<p class="muted">{{t "never"}}</p>{{else}}
-{{range .Problems}}<div class="alert">⚠ {{t (printf "p.%s" .)}}</div>{{end}}
+{{if online .Record.Received}}{{range .Problems}}<div class="alert">⚠ {{t (printf "p.%s" .)}}</div>{{end}}{{else}}<div class="info muted" style="margin:10px 0 0">{{t "offHint"}}</div>{{end}}
 <div class="tiles">
 <div class="tile"><span>{{t "spotify"}}</span>{{if .Record.SpotifyLoggedIn}}<b class="okc" title="{{.Record.SpotifyUser}}">{{if .Record.SpotifyUser}}{{.Record.SpotifyUser}}{{else}}{{t "yes"}}{{end}}</b>{{else}}<b class="warnc">{{t "no"}}</b>{{end}}</div>
 <div class="tile"><span>{{t "cards"}}</span><b>{{.Record.Cards}}</b></div>

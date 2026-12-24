@@ -273,15 +273,17 @@ func (s *Server) boxes() []BoxView {
 		}
 		out = append(out, v)
 	}
-	// One Spotify account plays on one device at a time.
+	// One Spotify account plays on one device at a time (boxes that are
+	// switched off do not count).
+	now := s.now()
 	users := map[string]int{}
 	for _, v := range out {
-		if v.Seen && v.Record.SpotifyUser != "" {
+		if v.Seen && v.Record.SpotifyUser != "" && isOnline(now, v.Record.Received) {
 			users[v.Record.SpotifyUser]++
 		}
 	}
 	for i, v := range out {
-		if v.Seen && users[v.Record.SpotifyUser] > 1 {
+		if v.Seen && users[v.Record.SpotifyUser] > 1 && isOnline(now, v.Record.Received) {
 			out[i].Problems = append(out[i].Problems, "shared_account")
 		}
 	}
