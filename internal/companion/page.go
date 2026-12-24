@@ -136,7 +136,7 @@ var pageTmpl = template.Must(template.New("page").Funcs(template.FuncMap{
 body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
 a{color:var(--brand)}
 .wrap{max-width:1100px;margin:0 auto;padding:0 18px 40px}
-header.top{background:var(--brand);color:#fff}
+header.top{background:#2f5d50;color:#fff}
 nav.tabs{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);margin-bottom:6px}
 nav.tabs .wrap{display:flex;gap:4px;padding-top:8px;padding-bottom:8px}
 nav.tabs a{flex:0 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 18px;border-radius:10px;color:var(--muted);text-decoration:none;font-weight:500}
