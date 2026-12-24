@@ -87,7 +87,7 @@ func TestSyncGroup(t *testing.T) {
 	if len(g.Trash) != 1 || g.Trash[0].ID != "2" || g.Trash[0].By != "kinderzimmer" {
 		t.Fatalf("trash %+v", g.Trash)
 	}
-	resp, _ := http.Get(ts.URL + "/")
+	resp, _ := http.Get(ts.URL + "/?tab=groups")
 	page, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	if !strings.Contains(string(page), "spotify:album:a2") || !strings.Contains(string(page), "/groups/all/restore") {

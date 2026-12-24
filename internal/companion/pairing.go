@@ -258,7 +258,11 @@ func (s *Server) removeBox(w http.ResponseWriter, r *http.Request) {
 }
 
 func redirectMsg(w http.ResponseWriter, r *http.Request, msg string) {
-	http.Redirect(w, r, "/?msg="+url.QueryEscape(msg), http.StatusSeeOther)
+	to := "/?msg=" + url.QueryEscape(msg)
+	if strings.HasPrefix(r.URL.Path, "/groups/") {
+		to += "&tab=groups" // stay on the tab the form was on
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
 func writeJSONResp(w http.ResponseWriter, status int, v any) {

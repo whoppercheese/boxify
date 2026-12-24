@@ -41,7 +41,7 @@ var pageText = map[string]map[string]string{
 		"trash": "Trash (30 days)", "deletedBy": "deleted on %s", "restoreCard": "restore", "group": "Group", "newGroup": "or new group", "move": "Move", "save": "Save", "spotifyBackup": "Spotify login on the server", "spotifyBackupYes": "kept, last update", "spotifyBackupNo": "not kept (switch on in the box: More → Server)", "rename": "Rename", "nameNew": "Name (for a new box; “replaces” keeps the old name)",
 		"server": "Server", "sBoxes": "boxes", "sOnline": "online", "sProblems": "problems", "secWaiting": "Waiting to be added", "secBoxes": "Boxes",
 		"on": "online", "off": "off", "sWarn": "check", "sNever": "new", "notifyWebhook": "Webhook", "notifyActive": "active", "notifyInactive": "off",
-		"offHint": "Switched off or not reachable – the values are from the last report.", "spotifyBackupShort": "Spotify backup", "spotifyBackupNoShort": "not kept (box: More → Server)",
+		"tabBoxes": "Boxes", "tabGroups": "Groups", "tabNotify": "Notifications", "offHint": "Switched off or not reachable – the values are from the last report.", "spotifyBackupShort": "Spotify backup", "spotifyBackupNoShort": "not kept (box: More → Server)",
 		"none2": "No boxes yet. A box with this server's address (More → Server in its web page) shows up here to be added.",
 	},
 	"de": {
@@ -75,7 +75,7 @@ var pageText = map[string]map[string]string{
 		"trash": "Papierkorb (30 Tage)", "deletedBy": "gelöscht auf %s", "restoreCard": "wiederherstellen", "group": "Gruppe", "newGroup": "oder neue Gruppe", "move": "Verschieben", "save": "Speichern", "spotifyBackup": "Spotify-Anmeldung auf dem Server", "spotifyBackupYes": "gesichert, zuletzt aktualisiert", "spotifyBackupNo": "nicht gesichert (auf der Box einschalten: Mehr → Server)", "rename": "Umbenennen", "nameNew": "Name (für eine neue Box; „ersetzt“ behält den alten Namen)",
 		"server": "Server", "sBoxes": "Boxen", "sOnline": "online", "sProblems": "Probleme", "secWaiting": "Wartet auf Aufnahme", "secBoxes": "Boxen",
 		"on": "online", "off": "aus", "sWarn": "prüfen", "sNever": "neu", "notifyWebhook": "Webhook", "notifyActive": "aktiv", "notifyInactive": "aus",
-		"offHint": "Ausgeschaltet oder nicht erreichbar – die Werte sind von der letzten Meldung.", "spotifyBackupShort": "Spotify-Sicherung", "spotifyBackupNoShort": "aus (Box: Mehr → Server)",
+		"tabBoxes": "Boxen", "tabGroups": "Gruppen", "tabNotify": "Benachrichtigungen", "offHint": "Ausgeschaltet oder nicht erreichbar – die Werte sind von der letzten Meldung.", "spotifyBackupShort": "Spotify-Sicherung", "spotifyBackupNoShort": "aus (Box: Mehr → Server)",
 		"none2": "Noch keine Boxen. Eine Box mit der Adresse dieses Servers (Mehr → Server in ihrer Weboberfläche) erscheint hier zum Aufnehmen.",
 	},
 }
@@ -128,7 +128,7 @@ var pageTmpl = template.Must(template.New("page").Funcs(template.FuncMap{
 	"online": func(time.Time) bool { return false },
 }).Parse(`<!DOCTYPE html>
 <html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-{{if not .Pending}}<meta http-equiv="refresh" content="60;url=/">{{end}}<title>{{t "title"}}</title>
+{{if not .Pending}}<meta http-equiv="refresh" content="60;url=/?tab={{.Tab}}">{{end}}<title>{{t "title"}}</title>
 <style>
 :root{--bg:#f4f2ec;--card:#fff;--line:#e6e2d8;--text:#1f2a27;--muted:#6b746f;--brand:#2f5d50;--brand2:#f2b84b;--ok:#2e9a5a;--warn:#d98a00;--off:#a3a8a5;--warnbg:#fff4dc;--infobg:#e3eef9;--danger:#b3261e;--tile:#f7f6f2;--shadow:0 1px 2px #0000000d,0 4px 14px #0000000a}
 @media (prefers-color-scheme:dark){:root{--bg:#151917;--card:#1f2523;--line:#2f3633;--text:#e8ecea;--muted:#9aa39f;--brand:#7fc3ac;--warnbg:#3b2f12;--infobg:#17324a;--danger:#ff8a80;--tile:#262d2a;--shadow:none}}
@@ -136,7 +136,14 @@ var pageTmpl = template.Must(template.New("page").Funcs(template.FuncMap{
 body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
 a{color:var(--brand)}
 .wrap{max-width:1100px;margin:0 auto;padding:0 18px 40px}
-header.top{background:var(--brand);color:#fff;margin-bottom:22px}
+header.top{background:var(--brand);color:#fff}
+nav.tabs{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);margin-bottom:6px}
+nav.tabs .wrap{display:flex;gap:4px;padding-top:8px;padding-bottom:8px}
+nav.tabs a{flex:0 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 18px;border-radius:10px;color:var(--muted);text-decoration:none;font-weight:500}
+nav.tabs a:hover{color:var(--text)}
+nav.tabs a.active{background:var(--card);color:var(--text);font-weight:600;box-shadow:var(--shadow);border:1px solid var(--line)}
+nav.tabs .badge{background:var(--brand2);color:#2b2100;border-radius:999px;font-size:.75em;font-weight:700;padding:0 7px;line-height:1.6}
+@media (max-width:520px){nav.tabs .wrap{padding-left:8px;padding-right:8px}nav.tabs a{flex:1;padding:9px 6px;font-size:.92em}}
 header.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;padding-top:16px;padding-bottom:16px}
 .logo{display:flex;align-items:center;gap:10px;font-size:1.35em;font-weight:700;letter-spacing:.01em}
 .logo small{font-weight:400;opacity:.75;font-size:.7em;margin-left:2px}
@@ -204,6 +211,11 @@ footer{color:var(--muted);font-size:.85em;margin-top:30px;text-align:center}
 <div class="stat"><b>{{.Online}}</b><span>{{t "sOnline"}}</span></div>
 <div class="stat{{if .Troubled}} warn{{end}}"><b>{{.Troubled}}</b><span>{{t "sProblems"}}</span></div>
 </div></div></header>
+<nav class="tabs"><div class="wrap">
+<a href="/?tab=boxes"{{if eq .Tab "boxes"}} class="active" aria-current="page"{{end}}>{{t "tabBoxes"}}{{if .Pending}}<span class="badge">{{len .Pending}}</span>{{else if .Troubled}}<span class="badge">{{.Troubled}}</span>{{end}}</a>
+<a href="/?tab=groups"{{if eq .Tab "groups"}} class="active" aria-current="page"{{end}}>{{t "tabGroups"}}{{if .Conflicts}}<span class="badge">{{.Conflicts}}</span>{{end}}</a>
+<a href="/?tab=notify"{{if eq .Tab "notify"}} class="active" aria-current="page"{{end}}>{{t "tabNotify"}}</a>
+</div></nav>
 <main class="wrap">
 {{if .Msg}}<div class="info">{{t (printf "m.%s" .Msg)}}</div>{{end}}
 {{if .Test}}<div class="{{if eq .Test "ok"}}info{{else}}alert{{end}}">{{if eq .Test "ok"}}{{t "testOK"}}{{else}}{{t "testErr"}}{{.Test}}{{end}}</div>{{end}}
@@ -223,7 +235,7 @@ footer{color:var(--muted);font-size:.85em;margin-top:30px;text-align:center}
 </form></div>
 </div>{{end}}</div>{{end}}
 
-<h2 class="sec">{{t "secBoxes"}}</h2>
+{{if eq .Tab "boxes"}}{{if .Pending}}<h2 class="sec">{{t "secBoxes"}}</h2>{{else}}<div style="height:16px"></div>{{end}}
 {{if not .Boxes}}<div class="card empty">{{t "none2"}}</div>{{end}}
 <div class="grid">{{range .Boxes}}{{$name := .Name}}<div class="card">
 <div class="head"><h3>{{.Name}}</h3>
@@ -258,8 +270,8 @@ footer{color:var(--muted);font-size:.85em;margin-top:30px;text-align:center}
 </div></details>
 </div>{{end}}</div>
 
-<h2 class="sec">{{t "groups"}}</h2>
-<p class="muted" style="margin:-4px 0 12px;max-width:760px">{{t "groupsHelp"}}</p>
+{{end}}{{if eq .Tab "groups"}}
+<p class="muted" style="margin:18px 0 14px;max-width:760px">{{t "groupsHelp"}}</p>
 <div class="groups">{{range .Groups}}{{$g := .Name}}<div class="card">
 <div class="head"><h3>{{.Name}}</h3>{{if .Sync}}<span class="pill ok">{{t "syncIsOn"}}</span>{{else}}<span class="pill">{{t "syncIsOff"}}</span>{{end}}{{if .Sync}}<span class="when">{{.Cards}} {{t "cards"}}</span>{{end}}</div>
 <div class="chips">{{range .Boxes}}<span class="chip">{{.}}</span>{{else}}<span class="muted">–</span>{{end}}</div>
@@ -272,10 +284,10 @@ footer{color:var(--muted);font-size:.85em;margin-top:30px;text-align:center}
 <li><form class="row" method="post" action="/groups/{{$g}}/restore" style="margin:0"><input type="hidden" name="id" value="{{.ID}}"><span style="flex:1;min-width:0">{{.Title}}<br><span class="muted">{{clock .Time}} · {{tf "deletedBy" .By}}</span></span><button type="submit">{{t "restoreCard"}}</button></form></li>{{end}}</ul></div></details>{{end}}
 </div>{{end}}</div>
 
-<h2 class="sec">{{t "notify"}}</h2>
+{{end}}{{if eq .Tab "notify"}}<div style="height:16px"></div>
 <div class="card"><div class="head"><h3>{{t "notifyWebhook"}}</h3>{{if .Notify}}<span class="pill ok">{{t "notifyActive"}}</span>{{else}}<span class="pill">{{t "notifyInactive"}}</span>{{end}}</div>
 {{if .Notify}}<p class="muted">{{t "notifyOn"}}</p><form method="post" action="/notify-test"><button type="submit">{{t "notifyTest"}}</button></form>
-{{else}}<p class="muted">{{t "notifyOff"}}</p>{{end}}</div>
+{{else}}<p class="muted">{{t "notifyOff"}}</p>{{end}}</div>{{end}}
 <footer>{{t "hint"}}</footer>
 </main>
 </body></html>`))
@@ -316,7 +328,20 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	data := map[string]any{"Lang": l, "Boxes": boxes, "Online": online, "Troubled": troubled, "Pending": s.pendingViews(), "Msg": msg, "Groups": s.groupViews(),
+	groups := s.groupViews()
+	conflicts := 0
+	for _, g := range groups {
+		conflicts += len(g.Conflicts)
+	}
+	tab := r.URL.Query().Get("tab")
+	switch {
+	case tab == "groups" || tab == "notify":
+	case test != "":
+		tab = "notify"
+	default:
+		tab = "boxes"
+	}
+	data := map[string]any{"Lang": l, "Tab": tab, "Conflicts": conflicts, "Boxes": boxes, "Online": online, "Troubled": troubled, "Pending": s.pendingViews(), "Msg": msg, "Groups": groups,
 		"Notify": s.Notify != nil && s.Notify.URL != "", "Test": test}
 	if err := tm.Execute(w, data); err != nil {
 		s.log().Error("status page", "err", err)
