@@ -4,7 +4,7 @@
 const I18N = {
   en: {
     connecting: "connecting…", online: "ready", offline: "box not reachable", noSpotify: "Spotify not connected",
-    tabNow: "Now", tabCards: "Cards", tabSettings: "Settings", tabMore: "More",
+    tabNow: "Player", tabCards: "Cards", tabSettings: "Settings", tabMore: "System",
     nothingPlaying: "Nothing playing", paused: "Paused", maxVolumeNote: "Limit: {n} %",
     filterCards: "Filter", newCard: "New card", noCards: "No cards yet. Put a card on the box and tap “New card”.",
     maxVolume: "Maximum volume", startupVolume: "Volume at start", volumeStep: "Volume step (cards and buttons)",
@@ -68,7 +68,7 @@ const I18N = {
   },
   de: {
     connecting: "verbinde…", online: "bereit", offline: "Box nicht erreichbar", noSpotify: "Spotify nicht verbunden",
-    tabNow: "Jetzt", tabCards: "Karten", tabSettings: "Einstellungen", tabMore: "Mehr",
+    tabNow: "Wiedergabe", tabCards: "Karten", tabSettings: "Einstellungen", tabMore: "System",
     nothingPlaying: "Es läuft nichts", paused: "Pausiert", maxVolumeNote: "Grenze: {n} %",
     filterCards: "Filtern", newCard: "Neue Karte", noCards: "Noch keine Karten. Karte auf die Box legen und „Neue Karte“ tippen.",
     maxVolume: "Maximale Lautstärke", startupVolume: "Lautstärke beim Start", volumeStep: "Lautstärke-Schritt (Karten und Tasten)",

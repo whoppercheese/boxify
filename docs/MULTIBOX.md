@@ -16,7 +16,7 @@ Status: implemented; step 6 (test with a reflashed box) is open.
   Found: it asks to be added (section 2). Nothing is sent before an admin
   approves.
 - A server in another network: enter its address in the web UI of the box
-  (*More → Server*) or as `server=` in `boxify.txt` before flashing.
+  (*System → Server*) or as `server=` in `boxify.txt` before flashing.
 
 ## 2. Adding a box: approve, no token
 
