@@ -18,7 +18,10 @@ What it does now:
   message when it is fine again.
 
 - **Several boxes**: boxes find the server and are added with one click;
-  a reflashed box gets its cards, settings and Spotify login back.
+  a reflashed box gets its cards, settings and Spotify login back. One name
+  per box: renamed on the status page, the box takes the name over (host
+  name, `name.local`, Spotify); renamed on the box (*System → Name*), the
+  server follows – a name another box has is refused.
 
 - **Sync groups**: boxes of a group share their cards – taught on one box,
   known on all; deleted on one, gone everywhere; a trash for 30 days.

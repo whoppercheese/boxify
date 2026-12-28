@@ -54,6 +54,9 @@ const I18N = {
     companionRejected: "The server {u} rejected this box. Enter its address and save to ask once more.",
     companionSearch: "Looking for a boxify server in the home network …", companionOffState: "Off – the box does not look for a server.",
     companionAddrHelp: "Leave empty: the box finds the server by itself.",
+    boxName: "Name", boxNameHelp: "The name counts everywhere: the address in the home network, the Spotify app and the server. Letters, digits and - only. Music stops for a moment while renaming.",
+    boxNameSave: "Rename", boxNameAddr: "Address: {url}", boxNameDone: "Renamed. New address: {url}", boxNameTaken: "Another box on the server already has this name.",
+    boxNameBad: "Letters, digits and - only (max. 63).", boxNameNoServer: "Server not reachable – name not changed. Try again later or switch the server off.",
     companionKeepSpotify: "Keep the Spotify login on the server",
     companionKeepSpotifyHelp: "A box that is set up again (new SD card) then gets it back and does not need to be paired again. Revoke: Spotify account → Apps / devices.",
     companionSpotifyKept: "Kept on the server: {t}.", companionRestored: "Restored from the server: {t}.",
@@ -118,6 +121,9 @@ const I18N = {
     companionRejected: "Der Server {u} hat diese Box abgelehnt. Seine Adresse eintragen und speichern, um noch einmal zu fragen.",
     companionSearch: "Suche nach einem boxify-Server im Heimnetz …", companionOffState: "Aus – die Box sucht keinen Server.",
     companionAddrHelp: "Leer lassen: Die Box findet den Server selbst.",
+    boxName: "Name", boxNameHelp: "Der Name gilt überall: Adresse im Heimnetz, Spotify-App und Server. Nur Buchstaben, Ziffern und -. Beim Umbenennen stoppt die Musik kurz.",
+    boxNameSave: "Umbenennen", boxNameAddr: "Adresse: {url}", boxNameDone: "Umbenannt. Neue Adresse: {url}", boxNameTaken: "Diesen Namen hat schon eine andere Box auf dem Server.",
+    boxNameBad: "Nur Buchstaben, Ziffern und - (max. 63).", boxNameNoServer: "Server nicht erreichbar – Name nicht geändert. Später nochmal versuchen oder den Server abschalten.",
     companionKeepSpotify: "Spotify-Anmeldung auf dem Server sichern",
     companionKeepSpotifyHelp: "Eine neu aufgesetzte Box (neue SD-Karte) bekommt sie dann zurück und muss nicht neu gekoppelt werden. Widerrufen: Spotify-Konto → Apps/Geräte.",
     companionSpotifyKept: "Auf dem Server gesichert: {t}.", companionRestored: "Vom Server wiederhergestellt: {t}.",
@@ -218,6 +224,8 @@ async function poll() {
   try {
     const data = await api("GET", "/state");
     state = data.state; state.track = data.track; state.user = data.user; state.version = data.version;
+    state.name = data.name; state.rename = data.rename;
+    if (data.name) { $(".brand span").textContent = data.name; document.title = data.name; }
     renderState();
   } catch (e) {
     $("#conn").textContent = t("offline"); $("#conn").className = "pill bad";
@@ -643,7 +651,32 @@ async function loadSpotify() {
   again();
 }
 
+function loadName() {
+  const card = $("#name-card"), f = $("#name-form");
+  card.hidden = !(state && state.rename);
+  if (card.hidden) return;
+  if (document.activeElement !== f.name) f.name.value = state.name || "";
+  const url = "http://" + (state.name || "boxify") + ".local/";
+  $("#name-address").replaceChildren(t("boxNameAddr", { url: "" }), el("a", { href: url }, url));
+}
+$("#name-form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const f = ev.target, name = f.name.value.trim();
+  if (state && name === state.name) return;
+  f.querySelector("button").disabled = true;
+  try {
+    await api("PUT", "/name", { name });
+    const url = "http://" + name + ".local/";
+    state.name = name; f.name.blur(); loadName();
+    $(".brand span").textContent = name; document.title = name;
+    toast(t("boxNameDone", { url }));
+  } catch (e) {
+    toast(e.status === 409 ? t("boxNameTaken") : e.status === 400 ? t("boxNameBad") : e.status === 502 ? t("boxNameNoServer") : t("errorPrefix") + e.message);
+  } finally { f.querySelector("button").disabled = false; }
+});
+
 async function loadMore() {
+  loadName();
   loadWifi();
   loadSpotify();
   loadCompanion();

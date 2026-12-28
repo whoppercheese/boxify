@@ -40,6 +40,9 @@ type Server struct {
 	CompanionSettings *companion.SettingsFile
 	// SpotifyLogout makes go-librespot forget its login (nil: not supported).
 	SpotifyLogout func(ctx context.Context) error
+	// BoxName returns the box's name; Rename changes it (nil: not supported).
+	BoxName func() string
+	Rename  func(ctx context.Context, name string) error
 	// LeaveDelay: how long the setup hotspot stays up after a network was
 	// added, so the answer reaches the phone (default 2 s).
 	LeaveDelay time.Duration
@@ -71,6 +74,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/player/{cmd}", s.player)
 	mux.HandleFunc("GET /api/v1/spotify/auth", s.spotifyAuth)
 	mux.HandleFunc("POST /api/v1/spotify/logout", s.spotifyLogout)
+	mux.HandleFunc("PUT /api/v1/name", s.putName)
 	mux.HandleFunc("GET /api/v1/spotify/search", s.search)
 	mux.HandleFunc("GET /api/v1/spotify/resolve", s.resolve)
 	mux.HandleFunc("GET /api/v1/export", s.export)
@@ -118,7 +122,10 @@ func decode(r *http.Request, v any) error {
 }
 
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
-	out := map[string]any{"version": s.Version, "state": s.Agent.State()}
+	out := map[string]any{"version": s.Version, "state": s.Agent.State(), "rename": s.Rename != nil}
+	if s.BoxName != nil {
+		out["name"] = s.BoxName()
+	}
 	if s.Spotify != nil {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
@@ -271,6 +278,34 @@ func (s *Server) player(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusBadRequest
 	}
 	writeJSON(w, status, res)
+}
+
+// ErrBadName: names are letters, digits and - (max. 63, not starting with -).
+var ErrBadName = errors.New("invalid name")
+
+// putName renames the box (host name, Spotify, server).
+func (s *Server) putName(w http.ResponseWriter, r *http.Request) {
+	if s.Rename == nil {
+		writeErr(w, http.StatusNotFound, errors.New("not available"))
+		return
+	}
+	var req struct {
+		Name string `json:"name"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	switch err := s.Rename(r.Context(), strings.TrimSpace(req.Name)); {
+	case errors.Is(err, ErrBadName):
+		writeErr(w, http.StatusBadRequest, err)
+	case errors.Is(err, companion.ErrNameTaken):
+		writeErr(w, http.StatusConflict, err)
+	case err != nil:
+		writeErr(w, http.StatusBadGateway, err)
+	default:
+		writeJSON(w, http.StatusOK, map[string]string{"name": s.BoxName()})
+	}
 }
 
 // spotifyLogout forgets the Spotify login (e.g. to use another account).

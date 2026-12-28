@@ -32,6 +32,10 @@ type Config struct {
 	Sounds    Sounds    `yaml:"sounds"`
 	// Command run for idle shutdown. Empty disables shutdown.
 	ShutdownCommand []string `yaml:"shutdown_command"`
+	// Command that renames the box (host name, Spotify name, kept across
+	// restarts); the new name is appended. Empty: the name cannot be changed
+	// in the web UI and the box ignores renames on the server.
+	RenameCommand []string `yaml:"rename_command"`
 
 	Network Network `yaml:"network"`
 

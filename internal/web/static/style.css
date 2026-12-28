@@ -22,7 +22,9 @@
 body { margin: 0; max-width: 640px; margin-inline: auto; padding-bottom: 40px; }
 h2 { font-size: 1.05rem; margin: 0 0 .6rem; }
 .top { display:flex; justify-content:space-between; align-items:center; padding: 14px 16px 6px; }
-.brand { display:flex; gap:8px; align-items:center; font-weight:700; font-size:1.2rem; }
+.brand { display:flex; gap:8px; align-items:center; font-weight:700; font-size:1.2rem; min-width:0; }
+.brand span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.brand img { flex:none; }
 .pill { font-size:.8rem; padding:4px 10px; border-radius:99px; background:var(--line); color:var(--muted); }
 .pill.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
 .pill.bad { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }

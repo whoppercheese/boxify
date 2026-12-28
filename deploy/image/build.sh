@@ -80,7 +80,7 @@ in_root() { chroot "$R" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=
 log "provision (image mode)"
 mkdir -p "$R/tmp/boxify/sounds"
 install -m 755 "$AGENT" "$R/tmp/boxify/boxify-agent"
-install -m 755 "$REPO/deploy/pi/provision.sh" "$R/tmp/boxify/provision.sh"
+install -m 755 "$REPO/deploy/pi/provision.sh" "$REPO/deploy/pi/boxify-hostname" "$R/tmp/boxify/"
 cp "$REPO"/sounds/*.wav "$R/tmp/boxify/sounds/"
 in_root /usr/bin/env MODE=image /tmp/boxify/provision.sh
 rm -rf "$R/tmp/boxify"
@@ -93,7 +93,7 @@ in_root update-initramfs -u -k all >/dev/null
 cp -r --preserve=mode,timestamps "$REPO/deploy/image/files/." "$R/"
 chown -R root:root "$R/etc" "$R/usr/lib/boxify" "$R/usr/local/sbin"
 install -d "$R/usr/lib/boxify"
-install -m 755 "$REPO/deploy/pi/provision.sh" "$R/usr/lib/boxify/provision.sh"
+install -m 755 "$REPO/deploy/pi/provision.sh" "$REPO/deploy/pi/boxify-hostname" "$R/usr/lib/boxify/"
 ln -sf /usr/local/bin/boxify-agent "$R/usr/lib/boxify/boxify-agent"
 ln -sfn /usr/share/boxify/sounds "$R/usr/lib/boxify/sounds"
 touch "$R/etc/boxify/firstboot"

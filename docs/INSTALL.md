@@ -61,6 +61,16 @@ Put a card on the box. The web UI shows "New card detected" → **Assign** → s
 
 Coming from a Phoniebox? See [DEVELOPMENT.md](DEVELOPMENT.md#importing-from-a-phoniebox) or use **System → Import from Phoniebox**.
 
+## Several boxes: names
+
+Each box has one name: its address in the home network (`name.local`), its
+name in the Spotify app and on the server. Give each box its own name –
+either `name=` in `boxify.txt` before the first start, or later under
+**System → Name** (music stops for a moment; the box is then reached at the
+new address). With a server, the server follows; renaming a box on the
+server's status page renames the box too. Two boxes with the same name both
+work, but the second one gets an address like `boxify-2.local`.
+
 ## With a boxify server (optional)
 
 With a [companion server](COMPANION.md) in the home network the box finds it

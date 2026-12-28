@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/whoppercheese/boxify/internal/agent"
+	"github.com/whoppercheese/boxify/internal/companion"
 	"github.com/whoppercheese/boxify/internal/librespot"
 	"github.com/whoppercheese/boxify/internal/librespot/mock"
 	"github.com/whoppercheese/boxify/internal/network"
@@ -316,5 +317,42 @@ func TestButtons(t *testing.T) {
 	_, exp := call(t, "GET", srv.URL+"/api/v1/export", "", "")
 	if b := exp["buttons"].([]any); len(b) != 1 {
 		t.Fatalf("export buttons = %v", b)
+	}
+}
+
+func TestRename(t *testing.T) {
+	_, m := setup(t, "")
+	st, _ := store.Open(t.TempDir())
+	ag := agent.New(st, librespot.New(m.URL), sound.NewRecorder(), slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+	name := "boxify"
+	s := &Server{Agent: ag, Store: st, BoxName: func() string { return name },
+		Rename: func(_ context.Context, n string) error {
+			switch n {
+			case "oma":
+				return companion.ErrNameTaken
+			case "-x":
+				return ErrBadName
+			}
+			name = n
+			return nil
+		}}
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	if code, out := call(t, "GET", srv.URL+"/api/v1/state", "", ""); code != 200 || out["name"] != "boxify" || out["rename"] != true {
+		t.Fatalf("%d %v", code, out)
+	}
+	for body, want := range map[string]int{`{"name":"oma"}`: 409, `{"name":"-x"}`: 400, `{"name":" kueche "}`: 200} {
+		if code, _ := call(t, "PUT", srv.URL+"/api/v1/name", body, ""); code != want {
+			t.Errorf("%s: %d, want %d", body, code, want)
+		}
+	}
+	if name != "kueche" {
+		t.Fatal(name)
+	}
+	s.Rename = nil
+	srv2 := httptest.NewServer(s.Handler())
+	defer srv2.Close()
+	if code, _ := call(t, "PUT", srv2.URL+"/api/v1/name", `{"name":"x"}`, ""); code != 404 {
+		t.Fatal(code)
 	}
 }

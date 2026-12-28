@@ -48,7 +48,8 @@ password (if set) and a same-origin check.
   it for restoring. The box then fetches:
   - the latest backup of cards and settings,
   - its Spotify login (section 5), if one was stored,
-  - its name (on the server; the host name of the box stays as it is).
+  - its name: the box takes over the name it has on the server (host
+    name, `name.local`, Spotify app).
 - The serial number only says which box this probably is. It is not a secret
   (any device can claim it), so restoring always needs the tap. An option to
   restore known boxes automatically may come later; it is off by default.
