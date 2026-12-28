@@ -50,6 +50,7 @@ case "$BOX_NAME" in *[!A-Za-z0-9-]*|"") die "BOX_NAME may only contain letters, 
 [ "$(id -u)" = 0 ] || die "run as root"
 [ "$(uname -m)" = aarch64 ] || die "needs a 64-bit OS (uname -m = $(uname -m))"
 [ -x "$SRC/boxify-agent" ] || die "boxify-agent binary missing next to provision.sh"
+[ -f "$SRC/boxify-hostname" ] || die "boxify-hostname missing next to provision.sh"
 [ -f "$CONFIG_TXT" ] || CONFIG_TXT=/boot/config.txt
 
 # --------------------------------------------------------------- packages
@@ -271,6 +272,7 @@ sounds:
   dir: /usr/share/boxify/sounds
   command: [aplay, -q, -D, default]
 shutdown_command: [systemctl, poweroff]
+rename_command: [/usr/local/sbin/boxify-hostname]
 network:
   enabled: true
   interface: wlan0
@@ -301,6 +303,26 @@ Nice=-5
 [Install]
 WantedBy=multi-user.target
 EOF
+# Renaming in the web UI: the name lives on the data partition and is
+# applied early at every start (the system may be read-only).
+sed "s#^DATA_DIR=.*#DATA_DIR=\"\${DATA_DIR:-$DATA_DIR}\"#" "$SRC/boxify-hostname" > /usr/local/sbin/boxify-hostname.new
+chmod 755 /usr/local/sbin/boxify-hostname.new && mv /usr/local/sbin/boxify-hostname.new /usr/local/sbin/boxify-hostname
+cat > /etc/systemd/system/boxify-hostname.service <<EOF
+[Unit]
+Description=boxify: apply the box name kept on the data partition
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target avahi-daemon.service NetworkManager.service go-librespot.service boxify-agent.service
+Wants=network-pre.target
+ConditionPathExists=${DATA_DIR}/boxify/hostname
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/boxify-hostname --boot
+
+[Install]
+WantedBy=sysinit.target
+EOF
 cat > /etc/systemd/system/boxify-agent.service <<EOF
 [Unit]
 Description=boxify agent (RFID cards, playback control, web UI)
@@ -324,7 +346,7 @@ if [ "$MODE" = live ] && [ -d /etc/cloud ] && [ ! -e /etc/cloud/cloud-init.disab
 fi
 
 [ "$MODE" = image ] || systemctl daemon-reload
-systemctl enable -q systemd-timesyncd systemd-time-wait-sync go-librespot boxify-agent avahi-daemon
+systemctl enable -q systemd-timesyncd systemd-time-wait-sync go-librespot boxify-agent avahi-daemon boxify-hostname
 
 # Not needed on a music box; each saves boot time or SD writes.
 for unit in bluetooth.service hciuart.service triggerhappy.service triggerhappy.socket \

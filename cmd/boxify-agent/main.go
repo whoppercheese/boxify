@@ -22,7 +22,9 @@ import (
 	"os/signal"
 	"os/user"
 	"path/filepath"
+	"regexp"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
@@ -130,6 +132,7 @@ func run(args []string) error {
 		go setup.Start(ctx, 2*time.Minute)
 	}
 
+	nm := &namer{name: cfg.BoxName, cmd: cfg.RenameCommand, log: log}
 	compFile := &companion.SettingsFile{Path: filepath.Join(cfg.DataDir, "companion.json")}
 	hostname, _ := os.Hostname()
 	comp := &companion.Client{
@@ -154,16 +157,28 @@ func run(args []string) error {
 			}
 			return companion.Settings{URL: cfg.Companion.URL, Token: cfg.Companion.Token}
 		},
-		Collect: func(ctx context.Context) companion.Heartbeat { return collect(ctx, cfg, ag, st, lr, setup, ring) },
-		Backup:  func() any { return st.Export() },
-		HTTP:    &http.Client{Timeout: 15 * time.Second},
-		Log:     log,
-		Wake:    make(chan struct{}, 1),
+		Collect: func(ctx context.Context) companion.Heartbeat {
+			hb := collect(ctx, cfg, ag, st, lr, setup, ring)
+			hb.Box = nm.Name()
+			return hb
+		},
+		Backup: func() any { return st.Export() },
+		HTTP:   &http.Client{Timeout: 15 * time.Second},
+		Log:    log,
+		Wake:   make(chan struct{}, 1),
 	}
 	if cfg.Librespot.StateFile != "" {
 		comp.SpotifyState = func() []byte { return spotifyState(cfg.Librespot.StateFile) }
 	}
 	comp.Cards, comp.ApplyCards = st.SyncState, st.ApplySync
+	nm.comp = comp
+	if len(cfg.RenameCommand) > 0 {
+		comp.OnName = func(ctx context.Context, name string) { // renamed on the status page
+			if err := nm.Rename(ctx, name, true); err != nil {
+				log.Warn("take over the name from the server", "name", name, "err", err)
+			}
+		}
+	}
 	st.OnChange = func() { // a card changed here: tell the group right away
 		select {
 		case comp.Wake <- struct{}{}:
@@ -178,7 +193,8 @@ func run(args []string) error {
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: (&api.Server{Agent: ag, Store: st, Spotify: lr, PIN: cfg.PIN, Version: version, UI: web.Handler(), Setup: setup, Log: log,
-			Companion: comp, CompanionSettings: compFile, SpotifyLogout: spotifyLogout(cfg, log)}).Handler(),
+			Companion: comp, CompanionSettings: compFile, SpotifyLogout: spotifyLogout(cfg, log),
+			BoxName: nm.Name, Rename: nm.rename()}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {
@@ -296,6 +312,55 @@ func restore(ctx context.Context, cfg config.Config, st *store.Store, ag *agent.
 		}
 	}
 	return errors.New("spotify login: go-librespot did not keep it")
+}
+
+// namer knows the box's name and changes it: on the server first (so a
+// name taken there fails before anything changed), then on the box.
+type namer struct {
+	mu   sync.Mutex
+	name string
+	cmd  []string
+	comp *companion.Client
+	log  *slog.Logger
+}
+
+var boxNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,62}$`)
+
+func (n *namer) Name() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.name
+}
+
+// rename returns the function for the web UI (nil: not supported).
+func (n *namer) rename() func(ctx context.Context, name string) error {
+	if len(n.cmd) == 0 {
+		return nil
+	}
+	return func(ctx context.Context, name string) error { return n.Rename(ctx, name, false) }
+}
+
+func (n *namer) Rename(ctx context.Context, name string, fromServer bool) error {
+	if !boxNameRE.MatchString(name) {
+		return api.ErrBadName
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if name == n.name {
+		return nil
+	}
+	if !fromServer && n.comp != nil {
+		if err := n.comp.Rename(ctx, name); err != nil {
+			return err
+		}
+	}
+	args := append(append([]string{}, n.cmd[1:]...), name)
+	if out, err := exec.CommandContext(ctx, n.cmd[0], args...).CombinedOutput(); err != nil {
+		return fmt.Errorf("rename: %v %s", err, bytes.TrimSpace(out))
+	}
+	n.log.Info("box renamed", "from", n.name, "to", name, "by_server", fromServer)
+	n.name = name
+	return nil
 }
 
 // spotifyLogout returns how to make go-librespot forget its login: the state

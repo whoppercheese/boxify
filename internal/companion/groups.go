@@ -3,6 +3,7 @@ package companion
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -430,26 +431,60 @@ func (r *Registry) Rename(old, name string) error {
 // renameBox renames a box with its status, backups and Spotify login, and
 // in its group's library.
 func (s *Server) renameBox(w http.ResponseWriter, r *http.Request) {
-	old, name := r.PathValue("box"), r.FormValue("name")
-	e, ok := s.Registry.Get(old)
-	if !ok {
+	switch err := s.rename(r.PathValue("box"), r.FormValue("name")); {
+	case errors.Is(err, errNoBox):
 		redirectMsg(w, r, "gone")
+	case errors.Is(err, errBoxExists):
+		redirectMsg(w, r, "exists")
+	case errors.Is(err, errBadName):
+		redirectMsg(w, r, "badname")
+	case err != nil:
+		redirectMsg(w, r, "error")
+	default:
+		redirectMsg(w, r, "saved")
+	}
+}
+
+// nameFromBox: the box was renamed in its web page (POST /api/v1/name).
+func (s *Server) nameFromBox(w http.ResponseWriter, r *http.Request, box string) {
+	var req struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&req); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	switch err := s.rename(box, req.Name); {
+	case errors.Is(err, errBoxExists):
+		http.Error(w, "name taken", http.StatusConflict)
+	case errors.Is(err, errBadName):
+		http.Error(w, "invalid name", http.StatusBadRequest)
+	case err != nil:
+		http.Error(w, "error", http.StatusInternalServerError)
+	default:
+		writeJSONResp(w, http.StatusOK, map[string]string{"name": req.Name})
+	}
+}
+
+var errBadName = errors.New("invalid name")
+
+// rename gives a box a new name: registry, data, group, notifications.
+// The box takes the name over with its next report.
+func (s *Server) rename(old, name string) error {
+	e, ok := s.Registry.Get(old)
+	if !ok {
+		return errNoBox
+	}
 	if name == old {
-		redirectMsg(w, r, "saved")
-		return
+		return nil
 	}
 	switch err := s.Registry.Rename(old, name); {
 	case errors.Is(err, errBoxExists):
-		redirectMsg(w, r, "exists")
-		return
+		return err
 	case err != nil && err.Error() == "invalid name":
-		redirectMsg(w, r, "badname")
-		return
+		return errBadName
 	case err != nil:
-		redirectMsg(w, r, "error")
-		return
+		return err
 	}
 	s.mu.Lock()
 	if _, err := os.Stat(s.boxDir(name)); err == nil { // left over from a removed box
@@ -475,5 +510,5 @@ func (s *Server) renameBox(w http.ResponseWriter, r *http.Request) {
 		s.Notify.Rename(old, name)
 	}
 	s.log().Info("box renamed", "from", old, "to", name)
-	redirectMsg(w, r, "saved")
+	return nil
 }

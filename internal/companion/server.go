@@ -46,6 +46,9 @@ type HeartbeatResponse struct {
 	// Sync: the box's group keeps cards in sync (POST /api/v1/sync every
 	// minute and after each change).
 	Sync bool `json:"sync"`
+	// Name of the box on the server; a box that manages its host name
+	// takes it over (renamed on the status page).
+	Name string `json:"name,omitempty"`
 }
 
 // Record is a box's last heartbeat as stored by the companion.
@@ -96,6 +99,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/spotify", s.box(s.deleteSpotify))
 	mux.HandleFunc("GET /api/v1/restore", s.box(s.restore))
 	mux.HandleFunc("POST /api/v1/sync", s.box(s.syncCards))
+	mux.HandleFunc("POST /api/v1/name", s.box(s.nameFromBox))
 	mux.HandleFunc("POST /api/v1/pair", s.pairRequest)
 	mux.HandleFunc("POST /api/v1/pair/{id}", s.pairPoll)
 	mux.HandleFunc("GET /api/v1/boxes", s.admin(s.listJSON))
@@ -185,7 +189,7 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, name string) 
 		go s.Notify.Update(context.Background(), rec, rec.Received) // the box does not wait for the webhook
 	}
 	_, sync := s.syncEnabled(name)
-	writeJSONResp(w, http.StatusOK, HeartbeatResponse{Sync: sync})
+	writeJSONResp(w, http.StatusOK, HeartbeatResponse{Sync: sync, Name: name})
 }
 
 func (s *Server) backup(w http.ResponseWriter, r *http.Request, name string) {

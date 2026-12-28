@@ -10,7 +10,7 @@ trap 'rm -rf "$stage"' EXIT
 
 make -C "$root" build-arm64 >/dev/null
 cp "$root/dist/boxify-agent-linux-arm64" "$stage/boxify-agent"
-cp "$root/deploy/pi/provision.sh" "$stage/"
+cp "$root/deploy/pi/provision.sh" "$root/deploy/pi/boxify-hostname" "$stage/"
 cp -r "$root/sounds" "$stage/"
 
 envs=()

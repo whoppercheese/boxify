@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -38,12 +39,15 @@ type Client struct {
 	// Cards and ApplyCards: the box's cards for a sync group (nil: no sync).
 	Cards      func() store.SyncState
 	ApplyCards func(store.SyncState) (int, error)
-	Collect    func(ctx context.Context) Heartbeat
-	Backup     func() any // cards and settings (store export)
-	HTTP       *http.Client
-	Log        *slog.Logger
-	Interval   time.Duration // default 1 min
-	Wake       chan struct{} // optional: send now (after settings changed)
+	// OnName is called when the server knows the box under another name
+	// (renamed on the status page); nil: the box keeps its name.
+	OnName   func(ctx context.Context, name string)
+	Collect  func(ctx context.Context) Heartbeat
+	Backup   func() any // cards and settings (store export)
+	HTTP     *http.Client
+	Log      *slog.Logger
+	Interval time.Duration // default 1 min
+	Wake     chan struct{} // optional: send now (after settings changed)
 
 	mu         sync.Mutex
 	lastOK     time.Time
@@ -200,6 +204,9 @@ func (c *Client) Once(ctx context.Context) {
 			}
 			c.lastHB, c.syncOn = time.Now(), res.Sync
 			c.mu.Unlock()
+			if res.Name != "" && res.Name != hb.Box && c.OnName != nil {
+				c.OnName(ctx, res.Name)
+			}
 		}
 	}
 	if err == nil && c.Backup != nil {
@@ -355,6 +362,23 @@ func (c *Client) syncCards(ctx context.Context, s Settings) error {
 	c.lastSync = time.Now()
 	c.mu.Unlock()
 	return nil
+}
+
+// ErrNameTaken: another box on the server has this name.
+var ErrNameTaken = errors.New("name taken")
+
+// Rename tells the server the box's new name. Without a server (or switched
+// off) there is nothing to do.
+func (c *Client) Rename(ctx context.Context, name string) error {
+	s := c.Settings()
+	if s.URL == "" || s.Token == "" || s.Off {
+		return nil
+	}
+	code, err := c.send(ctx, s, http.MethodPost, "/api/v1/name", map[string]string{"name": name}, nil)
+	if code == http.StatusConflict {
+		return ErrNameTaken
+	}
+	return err
 }
 
 // SpotifyLoggedOut: the box forgot its Spotify login. The copy on the

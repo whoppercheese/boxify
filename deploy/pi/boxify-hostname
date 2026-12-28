@@ -1,0 +1,47 @@
+#!/bin/bash
+# Rename the box: host name (name.local, router), Spotify device name and
+# boxify-agent. The name is kept on the data partition, the system itself
+# may be read-only.
+#   boxify-hostname NAME    rename now (boxify-agent runs this)
+#   boxify-hostname --boot  apply the kept name at start (boxify-hostname.service)
+set -euo pipefail
+DATA_DIR="${DATA_DIR:-/data}"
+KEEP="$DATA_DIR/boxify/hostname"
+AGENT=/etc/boxify/agent.yaml
+LIBRESPOT="$DATA_DIR/go-librespot/config.yml"
+
+valid() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,62}$ ]]; }
+
+files() { # everything that holds the name
+  if grep -q '^127\.0\.1\.1' /etc/hosts; then
+    sed -i "s/^127\.0\.1\.1.*/127.0.1.1\t$1/" /etc/hosts
+  else
+    printf '127.0.1.1\t%s\n' "$1" >> /etc/hosts
+  fi
+  if [ -f "$AGENT" ]; then sed -i "s/^box_name:.*/box_name: $1/" "$AGENT"; fi
+  if [ -f "$LIBRESPOT" ]; then sed -i "s/^device_name:.*/device_name: $1/" "$LIBRESPOT"; fi
+}
+
+case "${1:-}" in
+  --boot)
+    [ -s "$KEEP" ] || exit 0
+    name="$(head -1 "$KEEP")"
+    valid "$name" || { echo "ignoring invalid name in $KEEP" >&2; exit 0; }
+    echo "$name" > /etc/hostname # early in the start: no hostnamectl (D-Bus)
+    hostname "$name"
+    files "$name"
+    ;;
+  ""|-*)
+    echo "usage: boxify-hostname NAME | --boot" >&2; exit 2 ;;
+  *)
+    name="$1"
+    valid "$name" || { echo "invalid name: letters, digits and - only (max. 63)" >&2; exit 2; }
+    install -d -m 755 "$DATA_DIR/boxify"
+    printf '%s\n' "$name" > "$KEEP.tmp" && mv "$KEEP.tmp" "$KEEP"
+    hostnamectl set-hostname "$name" # NetworkManager sends it with the next DHCP request
+    files "$name"
+    # new name in the home network (name.local) and in the Spotify app
+    systemctl try-restart avahi-daemon.service go-librespot.service || true
+    echo "renamed to $name"
+    ;;
+esac
