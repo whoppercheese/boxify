@@ -53,19 +53,19 @@ Options are environment variables, e.g. `AUDIO=usb READER_DEVICE=/dev/input/by-i
 
 ## 3. Connect Spotify
 
-Open `http://boxify.local/` → **More** → Spotify. Open the link, log in with the Spotify **Premium** account of the box and confirm the code. Done – the login is stored on the box.
+Open `http://boxify.local/` → **System** → Spotify. Open the link, log in with the Spotify **Premium** account of the box and confirm the code. Done – the login is stored on the box.
 
 ## 4. Cards
 
 Put a card on the box. The web UI shows "New card detected" → **Assign** → search Spotify or paste a share link → save. Put the card on again: it plays.
 
-Coming from a Phoniebox? See [DEVELOPMENT.md](DEVELOPMENT.md#importing-from-a-phoniebox) or use **More → Import from Phoniebox**.
+Coming from a Phoniebox? See [DEVELOPMENT.md](DEVELOPMENT.md#importing-from-a-phoniebox) or use **System → Import from Phoniebox**.
 
 ## With a boxify server (optional)
 
 With a [companion server](COMPANION.md) in the home network the box finds it
 by itself and asks to be added: approve it on the server's status page (the
-box shows the same 4-digit code under **More → Server**). For a server in
+box shows the same 4-digit code under **System → Server**). For a server in
 another network put its address into `server=` in `boxify.txt`.
 
 **Setting up a box again** (new SD card, same Pi): flash, start, set up the
@@ -76,7 +76,7 @@ Spotify login back. No pairing with Spotify needed.
 
 ## WLAN away from home
 
-Add more networks (grandparents, your phone's hotspot) under **More → WLAN** while at home.
+Add more networks (grandparents, your phone's hotspot) under **System → WLAN** while at home.
 
 If the box finds no known WLAN for 45 seconds, it opens its own WLAN **`boxify-setup`** (password `boxify-setup`) and plays a setup sound. Join it with a phone: the setup page opens by itself (otherwise open `http://10.42.0.1/`). Pick the WLAN, enter the password – the box connects and plays the ready sound.
 

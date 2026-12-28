@@ -81,4 +81,4 @@ boxify-agent import-phoniebox /home/pi/RPi-Jukebox-RFID            # preview
 boxify-agent import-phoniebox /home/pi/RPi-Jukebox-RFID -apply     # import into the running agent
 ```
 
-Or upload an archive in the web UI (More → Import from Phoniebox). Only Spotify folders are imported; cards assigned to several commands are reported and skipped.
+Or upload an archive in the web UI (System → Import from Phoniebox). Only Spotify folders are imported; cards assigned to several commands are reported and skipped.

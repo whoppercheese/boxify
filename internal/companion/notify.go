@@ -65,7 +65,7 @@ type Message struct {
 
 var notifyText = map[string]map[string]string{
 	"de": {
-		"spotify":          "Spotify-Anmeldung fehlt. Karten spielen nicht. Weboberfläche der Box öffnen (Mehr → Spotify) und neu koppeln.",
+		"spotify":          "Spotify-Anmeldung fehlt. Karten spielen nicht. Weboberfläche der Box öffnen (System → Spotify) und neu koppeln.",
 		"undervoltage_now": "Gerade Unterspannung. Netzteil oder Kabel ist zu schwach, die Box kann ausgehen.",
 		"undervoltage":     "Unterspannung seit dem Start. Netzteil oder Kabel ist zu schwach.",
 		"hot":              "Die Box ist sehr warm (%s).",
@@ -76,7 +76,7 @@ var notifyText = map[string]map[string]string{
 		"n.spotify":        "Spotify-Anmeldung", "n.undervoltage_now": "Unterspannung", "n.undervoltage": "Unterspannung", "n.hot": "Temperatur",
 	},
 	"en": {
-		"spotify":          "Spotify login missing. Cards do not play. Open the box's web page (More → Spotify) and pair again.",
+		"spotify":          "Spotify login missing. Cards do not play. Open the box's web page (System → Spotify) and pair again.",
 		"undervoltage_now": "Undervoltage right now. The power supply or cable is too weak, the box may switch off.",
 		"undervoltage":     "Undervoltage since start. The power supply or cable is too weak.",
 		"hot":              "The box is very warm (%s).",

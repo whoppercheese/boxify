@@ -10,7 +10,7 @@ What it does now:
   undervoltage, versions, recent warnings. Problems are listed at the top of
   each box. The page refreshes every minute.
 - **Backups**: whenever cards or settings change, the box sends them (the
-  same JSON as *More → Backup → Export*). The companion keeps the last 50 per
+  same JSON as *System → Backup → Export*). The companion keeps the last 50 per
   box; download one and import it on the box (or a new box) in the web UI.
 
 - **Notifications** (optional): a webhook when a box has a problem – Spotify
@@ -118,7 +118,7 @@ Node-RED, ntfy (via a small flow) and others work the same way.
 
 1. A box without a server looks for one in the home network (after start
    and every 2 minutes). When it finds one it asks to be added and shows a
-   4-digit code under **More → Server**. A server in another network: enter
+   4-digit code under **System → Server**. A server in another network: enter
    its address there (e.g. `http://homeserver:8090`) and **Save**.
 2. On the server's status page the box appears as *waiting* with the same
    code. Check the code, give the box a name and click **Add** (or
@@ -160,7 +160,7 @@ times come from the box clocks (set by NTP).
 
 ## Spotify login on the server (opt-in)
 
-*More → Server → Keep the Spotify login on the server* (shown once the box
+*System → Server → Keep the Spotify login on the server* (shown once the box
 is connected). The box then sends go-librespot's `state.json` (login and
 device ID) whenever it changes. The companion keeps it in
 `boxes/<name>/spotify.json` (mode 0600): never on the status page, never in
