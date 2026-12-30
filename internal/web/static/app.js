@@ -36,15 +36,15 @@ const I18N = {
     importDone: "Imported {n} cards", importPreview: "{n} cards found", importApply: "Import", importReplace: "Replace all existing cards",
     importSettings: "Also take over the settings (volume, …)", warnings: "Notes",
     version: "boxify {v}", cardsTotal: "{n} cards", errorPrefix: "Error: ", wrongPin: "Wrong PIN",
-    wifi: "WLAN", wifiNetwork: "Network", wifiSsidManual: "or type the network name", wifiPassword: "Password (empty for open networks)",
+    wifi: "WLAN", wifiNetwork: "Network", wifiSsidManual: "WLAN name", wifiPassword: "Password (empty for open networks)",
     wifiAdd: "Add network", wifiConnected: "Connected to {n}", wifiDisconnected: "Not connected", wifiSetup: "Setup mode: the box has opened its own WLAN “{n}”.",
     wifiSaved: "Saved", wifiConnecting: "Saved. The box now connects to the new WLAN – this page will lose the connection. If it fails, the setup WLAN comes back in about a minute.",
     wifiBefore: "Remember for afterwards: once the box is in your WLAN, this page closes by itself. Then connect your phone to your WLAN again and open",
     wifiNext: "Next: connect your phone to {n} again and open {u} (if that doesn't open: look for the device “boxify” in your router's device list).",
-    wifiDeleteConfirm: "Forget WLAN {n}?", setupBanner: "Setup mode – add a WLAN", wifiChoose: "— choose —", wifiSearching: "searching …", wifiNoneFound: "no networks found – type the name below",
+    wifiDeleteConfirm: "Forget WLAN {n}?", setupBanner: "Setup mode – add a WLAN",
     wifiSetupWhy: "The box can't find any of its saved WLANs, so it opened its own WLAN “{n}”. Add the WLAN available here.",
-    wifiSavedInRange: "in range – password changed?", wifiSavedAway: "not in range", wifiInUse: "in use",
-    wifiOpen: "open", wifiKnownHint: "This WLAN is already saved. Saving replaces its password.", wifiUpdate: "Update password",
+    wifiInUse: "in use",
+    wifiKnownHint: "This WLAN is already saved. Saving replaces its password.", wifiUpdate: "Update password",
     companion: "Server", companionHelp: "Optional: a boxify server shows the box's status and keeps backups of cards and settings.",
     companionURL: "Server address", companionToken: "Token", companionOff: "Switch off",
     companionTokenSet: "set – leave empty to keep", companionNone: "Not connected to a server.",
@@ -103,15 +103,15 @@ const I18N = {
     importDone: "{n} Karten übernommen", importPreview: "{n} Karten gefunden", importApply: "Übernehmen", importReplace: "Alle vorhandenen Karten ersetzen",
     importSettings: "Auch die Einstellungen übernehmen (Lautstärke, …)", warnings: "Hinweise",
     version: "boxify {v}", cardsTotal: "{n} Karten", errorPrefix: "Fehler: ", wrongPin: "Falsche PIN",
-    wifi: "WLAN", wifiNetwork: "Netzwerk", wifiSsidManual: "oder Netzwerkname eintippen", wifiPassword: "Passwort (leer bei offenen Netzen)",
+    wifi: "WLAN", wifiNetwork: "Netzwerk", wifiSsidManual: "Name des WLANs", wifiPassword: "Passwort (leer bei offenen Netzen)",
     wifiAdd: "WLAN hinzufügen", wifiConnected: "Verbunden mit {n}", wifiDisconnected: "Nicht verbunden", wifiSetup: "Einrichtungsmodus: Die Box hat ein eigenes WLAN „{n}“ geöffnet.",
     wifiSaved: "Gespeichert", wifiConnecting: "Gespeichert. Die Box verbindet sich jetzt mit dem neuen WLAN – diese Seite verliert die Verbindung. Klappt es nicht, ist das Einrichtungs-WLAN nach etwa einer Minute wieder da.",
     wifiBefore: "Merk dir für danach: Sobald die Box in deinem WLAN ist, schließt sich diese Seite von selbst. Dann Handy wieder mit deinem WLAN verbinden und öffnen:",
     wifiNext: "Danach: Handy wieder mit {n} verbinden und {u} öffnen (klappt das nicht: Gerät „boxify“ in der Geräteliste deines Routers suchen).",
-    wifiDeleteConfirm: "WLAN {n} vergessen?", setupBanner: "Einrichtungsmodus – WLAN hinzufügen", wifiChoose: "— auswählen —", wifiSearching: "suche …", wifiNoneFound: "keine Netze gefunden – Namen unten eintippen",
+    wifiDeleteConfirm: "WLAN {n} vergessen?", setupBanner: "Einrichtungsmodus – WLAN hinzufügen",
     wifiSetupWhy: "Die Box findet keins ihrer gespeicherten WLANs und hat deshalb ein eigenes WLAN „{n}“ geöffnet. Trag hier das WLAN ein, das es hier gibt.",
-    wifiSavedInRange: "in Reichweite – Passwort geändert?", wifiSavedAway: "nicht in Reichweite", wifiInUse: "verbunden",
-    wifiOpen: "offen", wifiKnownHint: "Dieses WLAN ist schon gespeichert. Speichern ersetzt das Passwort.", wifiUpdate: "Passwort aktualisieren",
+    wifiInUse: "verbunden",
+    wifiKnownHint: "Dieses WLAN ist schon gespeichert. Speichern ersetzt das Passwort.", wifiUpdate: "Passwort aktualisieren",
     companion: "Server", companionHelp: "Optional: Ein boxify-Server zeigt den Zustand der Box und bewahrt Sicherungen der Karten und Einstellungen auf.",
     companionURL: "Server-Adresse", companionToken: "Token", companionOff: "Ausschalten",
     companionTokenSet: "gesetzt – leer lassen zum Behalten", companionNone: "Mit keinem Server verbunden.",
@@ -161,6 +161,8 @@ function el(tag, attrs = {}, ...children) {
   for (const c of children.flat()) if (c !== null && c !== undefined) e.append(c.nodeType ? c : String(c));
   return e;
 }
+// replaceChildren without the empty (null) parts, which it would print as "null"
+function fill(node, ...kids) { node.replaceChildren(...kids.filter(k => k !== null && k !== undefined)); }
 // icon("play") -> <svg><use href="#i-play"></svg> (sprite in index.html)
 function icon(name, cls) {
   const ns = "http://www.w3.org/2000/svg";
@@ -524,10 +526,10 @@ async function forgetButton(b) {
 // Refreshes every 5 s while the tab is open: after the box changed WLAN,
 // "opening setup WLAN" / "connecting" notes go away once it is back.
 let wifiTimer = null, wifiNoteUntil = 0;
-async function loadWifi(scan) {
+async function loadWifi() {
   clearTimeout(wifiTimer);
   // other tabs too (slower): the setup-mode banner must go away when the box is back
-  wifiTimer = setTimeout(() => loadWifi(false), $("#tab-more").classList.contains("active") ? 5000 : 15000);
+  wifiTimer = setTimeout(() => loadWifi(), $("#tab-more").classList.contains("active") ? 5000 : 15000);
   let w;
   try { w = await api("GET", "/wifi"); } catch (e) { return; }
   $("#wifi-card").hidden = !w.available;
@@ -548,16 +550,15 @@ async function loadWifi(scan) {
   const ul = $("#wifi-saved"); ul.replaceChildren();
   for (const n of w.saved) {
     ul.append(el("li", {}, el("div", { class: "thumb" }, icon("wifi")),
-      el("div", { class: "meta" }, el("div", {}, n.ssid || n.name), el("div", { class: "muted small", "data-ssid": n.ssid },
-        n.active ? t("wifiInUse") : (w.setup_mode ? (wifiSeen.has(n.ssid) ? t("wifiSavedInRange") : t("wifiSavedAway")) : ""))),
+      el("div", { class: "meta" }, el("div", {}, n.ssid || n.name), el("div", { class: "muted small" },
+        n.active ? t("wifiInUse") : "")),
       el("div", { class: "actions" }, el("button", { class: "danger", "aria-label": t("del"), onclick: async () => {
         if (!confirm(t("wifiDeleteConfirm", { n: n.ssid || n.name }))) return;
         try { await api("DELETE", "/wifi/" + encodeURIComponent(n.name)); loadWifi(); } catch (e) { toast(t("errorPrefix") + e.message); }
       } }, icon("trash")))));
   }
-  if (scan !== false) scanWifi();
 }
-let wifiSetup = false, wifiSavedList = [], wifiSetupSSID = "boxify-setup", wifiSeen = new Set(), wifiHost = "";
+let wifiSetup = false, wifiSavedList = [], wifiSetupSSID = "boxify-setup", wifiHost = "";
 function localURL() { return "http://" + (wifiHost || "boxify") + ".local/"; }
 function updateKnownHint() {
   const known = wifiSavedList.some(n => n.ssid === $("#wifi-ssid").value.trim());
@@ -573,25 +574,6 @@ $("#wifi-open-setup").addEventListener("click", async () => {
     wifiNoteUntil = Date.now() + 30000;
   } catch (e) { toast(t("errorPrefix") + e.message); }
 });
-async function scanWifi(again) {
-  const sel = $("#wifi-ssid-select");
-  if (sel.options.length <= 1) sel.replaceChildren(el("option", { value: "" }, t("wifiSearching")));
-  try {
-    const r = await api("GET", "/wifi/scan");
-    r.networks = r.networks || [];
-    wifiSeen = new Set(r.networks.map(n => n.ssid));
-    if (wifiSetup) { // saved networks that are visible: likely a changed password
-      document.querySelectorAll("#wifi-saved [data-ssid]").forEach(d => {
-        if (wifiSeen.has(d.dataset.ssid) && d.textContent !== t("wifiInUse")) d.textContent = t("wifiSavedInRange");
-      });
-    }
-    if (!r.networks.length && !again) { setTimeout(() => scanWifi(true), 3000); return; } // radio may still be busy
-    sel.replaceChildren(el("option", { value: "" }, t(r.networks.length ? "wifiChoose" : "wifiNoneFound")),
-      r.networks.map(n => el("option", { value: n.ssid }, n.ssid + "  (" + n.signal + "%" + (n.security ? "" : ", " + t("wifiOpen")) + ")")));
-  } catch (e) { sel.replaceChildren(el("option", { value: "" }, t("wifiNoneFound"))); }
-}
-$("#wifi-rescan").addEventListener("click", () => scanWifi());
-$("#wifi-ssid-select").addEventListener("change", e => { if (e.target.value) { $("#wifi-ssid").value = e.target.value; updateKnownHint(); } });
 $("#wifi-form").addEventListener("submit", async ev => {
   ev.preventDefault();
   const f = ev.target;
@@ -611,7 +593,7 @@ $("#wifi-form").addEventListener("submit", async ev => {
       $("#wifi-status").replaceChildren(el("p", { class: "hint" }, t("wifiConnecting")), el("p", { class: "hint" }, t("wifiNext", { n: ssid, u: localURL() })));
       wifiNoteUntil = Date.now() + 30000;
     }
-    else { toast(t("wifiSaved")); loadWifi(false); }
+    else { toast(t("wifiSaved")); loadWifi(); }
   } catch (e) { toast(t("errorPrefix") + e.message); }
 });
 
@@ -701,15 +683,15 @@ async function loadCompanion() {
   if (!c.token_set && !c.off) loadCompanion.timer = setTimeout(loadCompanion, c.url ? 5000 : 15000);
   const st = c.status || {}, box = $("#companion-status");
   const rejected = st.rejected ? el("p", { class: "error" }, t("companionRejected", { u: st.rejected })) : null;
-  if (!c.url && c.off) box.replaceChildren(el("p", { class: "muted" }, t("companionOffState")));
-  else if (!c.url && st.searching) box.replaceChildren(el("p", { class: "muted" }, t("companionSearch")), rejected);
-  else if (!c.url) box.replaceChildren(el("p", { class: "muted" }, t("companionNone")), rejected);
-  else if (st.pair_code) box.replaceChildren(el("p", {}, t("companionPair")), el("p", { class: "pair-code" }, st.pair_code),
+  if (!c.url && c.off) fill(box, el("p", { class: "muted" }, t("companionOffState")));
+  else if (!c.url && st.searching) fill(box, el("p", { class: "muted" }, t("companionSearch")), rejected);
+  else if (!c.url) fill(box, el("p", { class: "muted" }, t("companionNone")), rejected);
+  else if (st.pair_code) fill(box, el("p", {}, t("companionPair")), el("p", { class: "pair-code" }, st.pair_code),
     st.last_error ? el("p", { class: "error" }, t("companionErr", { e: st.last_error })) : null);
-  else if (st.last_error) box.replaceChildren(el("p", { class: "error" }, t("companionErr", { e: st.last_error })));
-  else if (clock(st.last_contact)) box.replaceChildren(el("p", {}, t("companionOK", { t: clock(st.last_contact) })),
+  else if (st.last_error) fill(box, el("p", { class: "error" }, t("companionErr", { e: st.last_error })));
+  else if (clock(st.last_contact)) fill(box, el("p", {}, t("companionOK", { t: clock(st.last_contact) })),
     clock(st.last_backup) ? el("p", { class: "muted" }, t("companionBackup", { t: clock(st.last_backup) })) : null);
-  else box.replaceChildren(el("p", { class: "muted" }, t("companionWait")));
+  else fill(box, el("p", { class: "muted" }, t("companionWait")));
   if (st.sync) box.append(el("p", { class: "muted" }, t("companionSync", { g: st.sync_group || "", t: clock(st.last_sync) || "–" })));
   if (clock(st.restored)) box.append(el("p", { class: "muted" }, t("companionRestored", { t: clock(st.restored) })));
   loadCompanion.url = c.url;
@@ -777,5 +759,5 @@ $("#phoniebox-file").addEventListener("change", async ev => {
 
 // ------------------------------------------------------------------ start
 applyI18n();
-loadWifi(false).then(() => { if (location.hash === "#wifi" || wifiSetup) showTab("more"); });
+loadWifi().then(() => { if (location.hash === "#wifi" || wifiSetup) showTab("more"); });
 loadCards().then(poll);

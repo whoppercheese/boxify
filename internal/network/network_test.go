@@ -20,9 +20,6 @@ type fakeNM struct {
 	lastAdd   string
 	hotspotUp []string // profile (connection add ...) of each hotspot start
 	radioOff  bool
-	// noScanYet: the scan list is empty until a rescan was asked for
-	// (radio just switched on).
-	noScanYet bool
 }
 
 func (f *fakeNM) run(ctx context.Context, name string, args ...string) (string, error) {
@@ -38,9 +35,6 @@ func (f *fakeNM) run(ctx context.Context, name string, args ...string) (string, 
 			return "disabled\n", nil
 		}
 		return "enabled\n", nil
-	case cmd == "device wifi rescan ifname wlan0":
-		f.noScanYet = false
-		return "", nil
 	case cmd == "radio wifi on":
 		f.radioOff = false
 		return "", nil
@@ -56,11 +50,6 @@ func (f *fakeNM) run(ctx context.Context, name string, args ...string) (string, 
 	case strings.HasPrefix(cmd, "-t -f 802-11-wireless.ssid"):
 		n := args[len(args)-1]
 		return "802-11-wireless.ssid:" + f.saved[n] + "\nconnection.autoconnect-priority:10\n", nil
-	case strings.HasPrefix(cmd, "-t -f SSID,SIGNAL,SECURITY"):
-		if f.conn == HotspotConn || f.noScanYet {
-			return "", nil // an access point sees no other networks
-		}
-		return "Home:70:WPA2\nHome:40:WPA2\nCafe\\:Guest:55:\n:30:WPA2\n", nil
 	case strings.HasPrefix(cmd, "connection add"):
 		f.lastAdd = cmd
 		f.saved[args[7]] = args[9]
@@ -95,13 +84,9 @@ func TestSplitTerse(t *testing.T) {
 	}
 }
 
-func TestScanSavedAddDelete(t *testing.T) {
+func TestSavedAddDelete(t *testing.T) {
 	f, m := newFake()
 	ctx := context.Background()
-	vis, err := m.Scan(ctx)
-	if err != nil || len(vis) != 2 || vis[0].SSID != "Home" || vis[0].Signal != 70 || vis[1].SSID != "Cafe:Guest" {
-		t.Fatalf("%+v %v", vis, err)
-	}
 	if err := m.Add(ctx, "Home", "short", 10); err == nil {
 		t.Fatal("short password accepted")
 	}
@@ -123,9 +108,8 @@ func TestScanSavedAddDelete(t *testing.T) {
 
 func TestSetupOpensHotspotAndRetry(t *testing.T) {
 	f, m := newFake()
-	f.noScanYet = true // first start: the list fills only after a rescan
 	var started atomic.Int32
-	s := &Setup{M: m, ScanWait: time.Millisecond, SSID: "boxify-setup", Password: "boxify-setup", Grace: 50 * time.Millisecond,
+	s := &Setup{M: m, SSID: "boxify-setup", Password: "boxify-setup", Grace: 50 * time.Millisecond,
 		Interval: 10 * time.Millisecond, OnStart: func() { started.Add(1) }}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -136,12 +120,6 @@ func TestSetupOpensHotspotAndRetry(t *testing.T) {
 	}
 	if !s.Active() || started.Load() != 1 {
 		t.Fatalf("hotspot not started (active=%v started=%d)", s.Active(), started.Load())
-	}
-	if seen := s.Seen(); len(seen) != 2 || seen[0].SSID != "Home" {
-		t.Fatalf("networks seen before opening the hotspot: %+v", seen)
-	}
-	if list, _ := m.Scan(ctx); len(list) != 0 {
-		t.Fatalf("fake: scan while hotspot open should be empty, got %+v", list)
 	}
 	f.mu.Lock()
 	prof := f.hotspotUp[0]
@@ -167,7 +145,7 @@ func TestSetupOpensHotspotAndRetry(t *testing.T) {
 func TestSetupStaysQuietWhenConnected(t *testing.T) {
 	f, m := newFake()
 	f.state, f.conn = "connected", "boxify-Home"
-	s := &Setup{M: m, ScanWait: time.Millisecond, SSID: "x", Grace: 30 * time.Millisecond, Interval: 5 * time.Millisecond}
+	s := &Setup{M: m, SSID: "x", Grace: 30 * time.Millisecond, Interval: 5 * time.Millisecond}
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
 	s.Run(ctx)
@@ -178,7 +156,7 @@ func TestSetupStaysQuietWhenConnected(t *testing.T) {
 
 func TestSetupRetriesSavedNetworksWhenIdle(t *testing.T) {
 	f, m := newFake()
-	s := &Setup{M: m, ScanWait: time.Millisecond, SSID: "boxify-setup", Password: "boxify-setup", Grace: 0,
+	s := &Setup{M: m, SSID: "boxify-setup", Password: "boxify-setup", Grace: 0,
 		Interval: 5 * time.Millisecond, RetryEvery: 80 * time.Millisecond, RetryTimeout: 30 * time.Millisecond}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -228,7 +206,7 @@ func TestOpenOnRequestAndBackWhenIdle(t *testing.T) {
 	f, m := newFake()
 	f.state, f.conn, f.connectOK = "connected", "boxify-Home", true
 	var started atomic.Int32
-	s := &Setup{M: m, ScanWait: time.Millisecond, SSID: "boxify-setup", Password: "boxify-setup", Grace: time.Hour,
+	s := &Setup{M: m, SSID: "boxify-setup", Password: "boxify-setup", Grace: time.Hour,
 		Interval: 5 * time.Millisecond, RetryEvery: 60 * time.Millisecond, RetryTimeout: 50 * time.Millisecond,
 		OnStart: func() { started.Add(1) }}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -263,12 +241,5 @@ func TestSavedEmptyIsNotNil(t *testing.T) {
 	list, err := m.Saved(context.Background())
 	if err != nil || list == nil {
 		t.Fatalf("want empty non-nil list (JSON []), got %#v, %v", list, err)
-	}
-}
-
-func TestMergeVisible(t *testing.T) {
-	got := MergeVisible([]Visible{{SSID: "Home", Signal: 40}, {SSID: "Cafe", Signal: 55}}, []Visible{{SSID: "Home", Signal: 70}, {SSID: ""}}, nil)
-	if len(got) != 2 || got[0].SSID != "Home" || got[0].Signal != 70 || got[1].SSID != "Cafe" {
-		t.Fatalf("%+v", got)
 	}
 }

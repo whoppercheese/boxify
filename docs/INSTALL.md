@@ -88,7 +88,7 @@ Spotify login back. No pairing with Spotify needed.
 
 Add more networks (grandparents, your phone's hotspot) under **System → WLAN** while at home.
 
-If the box finds no known WLAN for 45 seconds, it opens its own WLAN **`boxify-setup`** (password `boxify-setup`) and plays a setup sound. Join it with a phone: the setup page opens by itself (otherwise open `http://10.42.0.1/`). Pick the WLAN, enter the password – the box connects and plays the ready sound.
+If the box finds no known WLAN for 45 seconds, it opens its own WLAN **`boxify-setup`** (password `boxify-setup`) and plays a setup sound. Join it with a phone: the setup page opens by itself (otherwise open `http://10.42.0.1/`). Type the WLAN name (exactly as the phone shows it) and the password – the box connects and plays the ready sound.
 
 While nobody uses the setup page, the box tries its saved networks every 3 minutes, so it finds its way back by itself when e.g. the router at home was only restarting.
 

@@ -61,7 +61,6 @@ Any Linux machine/VM/container works:
 | `POST` | `/api/v1/import` | `{"cards": […], "settings": {…}, "replace": false}` |
 | `POST` | `/api/v1/import/phoniebox` | body: `.tar`/`.tar.gz` of a Phoniebox → preview (apply with `/import`) |
 | `GET` | `/api/v1/wifi` | WLAN status, saved networks, setup mode |
-| `GET` | `/api/v1/wifi/scan` | visible networks |
 | `POST` | `/api/v1/wifi` | `{"ssid": "…", "password": "…"}` – save (in setup mode: leave the hotspot and connect) |
 | `DELETE` | `/api/v1/wifi/{name}` | forget a saved network |
 | `GET` | `/healthz` | |
