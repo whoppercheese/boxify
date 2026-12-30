@@ -4,7 +4,7 @@
 const I18N = {
   en: {
     connecting: "connecting…", online: "ready", offline: "box not reachable", noSpotify: "Spotify not connected",
-    tabNow: "Player", tabCards: "Cards", tabSettings: "Settings", tabMore: "System",
+    tabNow: "Player", tabCards: "Content", tabSettings: "Settings", tabMore: "System",
     nothingPlaying: "Nothing playing", paused: "Paused", maxVolumeNote: "Limit: {n} %",
     filterCards: "Filter", newCard: "New card", noCards: "No cards yet. Put a card on the box and tap “New card”.",
     maxVolume: "Maximum volume", startupVolume: "Volume at start", volumeStep: "Volume step (cards and buttons)",
@@ -71,7 +71,7 @@ const I18N = {
   },
   de: {
     connecting: "verbinde…", online: "bereit", offline: "Box nicht erreichbar", noSpotify: "Spotify nicht verbunden",
-    tabNow: "Wiedergabe", tabCards: "Karten", tabSettings: "Einstellungen", tabMore: "System",
+    tabNow: "Wiedergabe", tabCards: "Inhalte", tabSettings: "Einstellungen", tabMore: "System",
     nothingPlaying: "Es läuft nichts", paused: "Pausiert", maxVolumeNote: "Grenze: {n} %",
     filterCards: "Filtern", newCard: "Neue Karte", noCards: "Noch keine Karten. Karte auf die Box legen und „Neue Karte“ tippen.",
     maxVolume: "Maximale Lautstärke", startupVolume: "Lautstärke beim Start", volumeStep: "Lautstärke-Schritt (Karten und Tasten)",
@@ -127,7 +127,7 @@ const I18N = {
     companionKeepSpotify: "Spotify-Anmeldung auf dem Server sichern",
     companionKeepSpotifyHelp: "Eine neu aufgesetzte Box (neue SD-Karte) bekommt sie dann zurück und muss nicht neu gekoppelt werden. Widerrufen: Spotify-Konto → Apps/Geräte.",
     companionSpotifyKept: "Auf dem Server gesichert: {t}.", companionRestored: "Vom Server wiederhergestellt: {t}.",
-    companionSync: "Karten werden mit den anderen Boxen der Gruppe „{g}“ abgeglichen (zuletzt: {t}).",
+    companionSync: "Karten werden mit den anderen Boxen der Gruppe „{g}“ synchronisiert (zuletzt: {t}).",
     companionTokenHelp: "Nur für Server ohne Freigabe nötig. Normalerweise leer lassen.",
     wifiSetupOpenTitle: "Box woanders einrichten", wifiSetupOpen: "Einrichtungs-WLAN jetzt öffnen",
     wifiSetupOpenHint: "Die Box verlässt dieses WLAN und öffnet „{n}“ (Passwort wie in den Box-Einstellungen, Standard boxify-setup). Benutzt 3 Minuten lang niemand die Einrichtungsseite, kehrt sie zu ihren gespeicherten WLANs zurück.",
