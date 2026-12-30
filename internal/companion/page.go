@@ -39,7 +39,7 @@ var pageText = map[string]map[string]string{
 		"syncOn": "Keep cards in sync", "syncIsOn": "in sync", "syncIsOff": "not in sync", "members": "Boxes", "libCards": "Cards in the group",
 		"conflicts": "Different cards with the same ID – which one is right?", "takeTheirs": "take the one from %s", "keepGroup": "keep", "conflictLine": "%s: group has “%s”, %s has “%s”",
 		"trash": "Trash (30 days)", "deletedBy": "deleted on %s", "restoreCard": "restore", "group": "Group", "newGroup": "or new group", "move": "Move", "save": "Save", "spotifyBackup": "Spotify login on the server", "spotifyBackupYes": "kept, last update", "spotifyBackupNo": "not kept (switch on in the box: System → Server)", "rename": "Rename", "nameNew": "Name (for a new box; “replaces” keeps the old name)",
-		"server": "Server", "sBoxes": "boxes", "sOnline": "online", "sProblems": "problems", "secWaiting": "Waiting to be added", "secBoxes": "Boxes",
+		"server": "Server", "sProblems": "boxes to check", "sProblem": "box to check", "sWaitingN": "waiting to be added", "sConflictsN": "conflicts", "secWaiting": "Waiting to be added", "secBoxes": "Boxes",
 		"on": "online", "off": "off", "sWarn": "check", "sNever": "new", "notifyWebhook": "Webhook", "notifyActive": "active", "notifyInactive": "off",
 		"tabBoxes": "Boxes", "tabGroups": "Groups", "tabNotify": "Notifications", "offHint": "Switched off or not reachable – the values are from the last report.", "spotifyBackupShort": "Spotify backup", "spotifyBackupNoShort": "not kept (box: System → Server)",
 		"none2": "No boxes yet. A box with this server's address (System → Server in its web page) shows up here to be added.",
@@ -73,7 +73,7 @@ var pageText = map[string]map[string]string{
 		"syncOn": "Karten abgleichen", "syncIsOn": "abgeglichen", "syncIsOff": "nicht abgeglichen", "members": "Boxen", "libCards": "Karten in der Gruppe",
 		"conflicts": "Unterschiedliche Karten mit derselben Nummer – welche stimmt?", "takeTheirs": "die von %s nehmen", "keepGroup": "behalten", "conflictLine": "%s: Gruppe hat „%s“, %s hat „%s“",
 		"trash": "Papierkorb (30 Tage)", "deletedBy": "gelöscht auf %s", "restoreCard": "wiederherstellen", "group": "Gruppe", "newGroup": "oder neue Gruppe", "move": "Verschieben", "save": "Speichern", "spotifyBackup": "Spotify-Anmeldung auf dem Server", "spotifyBackupYes": "gesichert, zuletzt aktualisiert", "spotifyBackupNo": "nicht gesichert (auf der Box einschalten: System → Server)", "rename": "Umbenennen", "nameNew": "Name (für eine neue Box; „ersetzt“ behält den alten Namen)",
-		"server": "Server", "sBoxes": "Boxen", "sOnline": "online", "sProblems": "Probleme", "secWaiting": "Wartet auf Aufnahme", "secBoxes": "Boxen",
+		"server": "Server", "sProblems": "Boxen prüfen", "sProblem": "Box prüfen", "sWaitingN": "warten auf Aufnahme", "sConflictsN": "Konflikte", "secWaiting": "Wartet auf Aufnahme", "secBoxes": "Boxen",
 		"on": "online", "off": "aus", "sWarn": "prüfen", "sNever": "neu", "notifyWebhook": "Webhook", "notifyActive": "aktiv", "notifyInactive": "aus",
 		"tabBoxes": "Boxen", "tabGroups": "Gruppen", "tabNotify": "Benachrichtigungen", "offHint": "Ausgeschaltet oder nicht erreichbar – die Werte sind von der letzten Meldung.", "spotifyBackupShort": "Spotify-Sicherung", "spotifyBackupNoShort": "aus (Box: System → Server)",
 		"none2": "Noch keine Boxen. Eine Box mit der Adresse dieses Servers (System → Server in ihrer Weboberfläche) erscheint hier zum Aufnehmen.",
@@ -147,10 +147,11 @@ nav.tabs .badge{background:var(--brand2);color:#2b2100;border-radius:999px;font-
 header.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;padding-top:16px;padding-bottom:16px}
 .logo{display:flex;align-items:center;gap:10px;font-size:1.35em;font-weight:700;letter-spacing:.01em}
 .logo small{font-weight:400;opacity:.75;font-size:.7em;margin-left:2px}
-.stats{display:flex;gap:10px;margin-left:auto}
-.stat{background:#ffffff1f;border-radius:10px;padding:6px 14px;text-align:center;min-width:78px}
-.stat b{display:block;font-size:1.3em;line-height:1.2}.stat span{font-size:.78em;opacity:.85}
-.stat.warn{background:var(--brand2);color:#2b2100}
+.trouble{margin-left:auto;display:inline-flex;align-items:center;gap:8px;background:var(--brand2);color:#2b2100;border-radius:999px;padding:7px 14px;font-weight:700;text-decoration:none}
+.trouble:hover{filter:brightness(1.05)}
+.trouble svg{flex:none}
+nav.tabs .count{background:var(--line);color:var(--muted);border-radius:999px;font-size:.75em;font-weight:700;padding:0 7px;line-height:1.6}
+nav.tabs a.active .count{background:var(--tile);color:var(--text)}
 h2.sec{font-size:.8em;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:28px 0 10px;font-weight:600}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:16px 18px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:16px;align-items:start}
@@ -202,18 +203,15 @@ button.danger{color:var(--danger);border-color:currentColor;background:transpare
 .groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:16px}
 .empty{text-align:center;padding:30px 18px;color:var(--muted)}
 footer{color:var(--muted);font-size:.85em;margin-top:30px;text-align:center}
-@media (max-width:520px){.tiles{grid-template-columns:repeat(2,1fr)}.stats{margin-left:0;width:100%}.stat{flex:1}}
+@media (max-width:520px){.tiles{grid-template-columns:repeat(2,1fr)}.trouble span{display:none}}
 </style></head><body>
 <header class="top"><div class="wrap">
 <div class="logo"><svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="16" width="52" height="40" rx="9" fill="#e9f1ee"/><rect x="14" y="8" width="26" height="18" rx="3" fill="#f2b84b" transform="rotate(-8 27 17)"/><circle cx="24" cy="38" r="8" fill="#2f5d50"/><circle cx="24" cy="38" r="3" fill="#e9f1ee"/><rect x="38" y="32" width="12" height="4" rx="2" fill="#2f5d50"/><rect x="38" y="40" width="12" height="4" rx="2" fill="#2f5d50"/></svg>boxify <small>{{t "server"}}</small></div>
-<div class="stats">
-<div class="stat"><b>{{len .Boxes}}</b><span>{{t "sBoxes"}}</span></div>
-<div class="stat"><b>{{.Online}}</b><span>{{t "sOnline"}}</span></div>
-<div class="stat{{if .Troubled}} warn{{end}}"><b>{{.Troubled}}</b><span>{{t "sProblems"}}</span></div>
+{{if .Troubled}}{{$pt := t "sProblems"}}{{if eq .Troubled 1}}{{$pt = t "sProblem"}}{{end}}<a class="trouble" href="/?tab=boxes#box-{{.FirstTrouble}}" title="{{.Troubled}} {{$pt}}" aria-label="{{.Troubled}} {{$pt}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg><b>{{.Troubled}}</b><span>{{$pt}}</span></a>{{end}}
 </div></div></header>
 <nav class="tabs"><div class="wrap">
-<a href="/?tab=boxes"{{if eq .Tab "boxes"}} class="active" aria-current="page"{{end}}>{{t "tabBoxes"}}{{if .Pending}}<span class="badge">{{len .Pending}}</span>{{else if .Troubled}}<span class="badge">{{.Troubled}}</span>{{end}}</a>
-<a href="/?tab=groups"{{if eq .Tab "groups"}} class="active" aria-current="page"{{end}}>{{t "tabGroups"}}{{if .Conflicts}}<span class="badge">{{.Conflicts}}</span>{{end}}</a>
+<a href="/?tab=boxes"{{if eq .Tab "boxes"}} class="active" aria-current="page"{{end}}>{{t "tabBoxes"}}<span class="count">{{len .Boxes}}</span>{{if .Pending}}<span class="badge" title="{{len .Pending}} {{t "sWaitingN"}}">+{{len .Pending}}</span>{{end}}</a>
+<a href="/?tab=groups"{{if eq .Tab "groups"}} class="active" aria-current="page"{{end}}>{{t "tabGroups"}}<span class="count">{{len .Groups}}</span>{{if .Conflicts}}<span class="badge" title="{{.Conflicts}} {{t "sConflictsN"}}">{{.Conflicts}}</span>{{end}}</a>
 <a href="/?tab=notify"{{if eq .Tab "notify"}} class="active" aria-current="page"{{end}}>{{t "tabNotify"}}</a>
 </div></nav>
 <main class="wrap">
@@ -237,7 +235,7 @@ footer{color:var(--muted);font-size:.85em;margin-top:30px;text-align:center}
 
 {{if eq .Tab "boxes"}}{{if .Pending}}<h2 class="sec">{{t "secBoxes"}}</h2>{{else}}<div style="height:16px"></div>{{end}}
 {{if not .Boxes}}<div class="card empty">{{t "none2"}}</div>{{end}}
-<div class="grid">{{range .Boxes}}{{$name := .Name}}<div class="card">
+<div class="grid">{{range .Boxes}}{{$name := .Name}}<div class="card" id="box-{{.Name}}">
 <div class="head"><h3>{{.Name}}</h3>
 {{if not .Seen}}<span class="pill">{{t "sNever"}}</span>{{else if not (online .Record.Received)}}<span class="pill">{{t "off"}}</span>{{else if .Problems}}<span class="pill warn">{{t "sWarn"}}</span>{{else}}<span class="pill ok">{{t "on"}}</span>{{end}}
 <span class="pill plain">{{.Group}}</span>
@@ -319,13 +317,13 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 		msg = ""
 	}
 	boxes := s.boxes()
-	online, troubled := 0, 0
+	troubled, first := 0, ""
 	for _, b := range boxes {
-		if b.Seen && isOnline(now, b.Record.Received) {
-			online++
-			if len(b.Problems) > 0 {
-				troubled++
+		if b.Seen && isOnline(now, b.Record.Received) && len(b.Problems) > 0 {
+			if troubled == 0 {
+				first = b.Name
 			}
+			troubled++
 		}
 	}
 	groups := s.groupViews()
@@ -341,7 +339,7 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 	default:
 		tab = "boxes"
 	}
-	data := map[string]any{"Lang": l, "Tab": tab, "Conflicts": conflicts, "Boxes": boxes, "Online": online, "Troubled": troubled, "Pending": s.pendingViews(), "Msg": msg, "Groups": groups,
+	data := map[string]any{"Lang": l, "Tab": tab, "Conflicts": conflicts, "Boxes": boxes, "Troubled": troubled, "FirstTrouble": first, "Pending": s.pendingViews(), "Msg": msg, "Groups": groups,
 		"Notify": s.Notify != nil && s.Notify.URL != "", "Test": test}
 	if err := tm.Execute(w, data); err != nil {
 		s.log().Error("status page", "err", err)

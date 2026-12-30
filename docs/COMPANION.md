@@ -8,7 +8,9 @@ What it does now:
 - **Status page** (`http://server:8090/`): every box with its last report –
   Spotify logged in, what is playing, number of cards, WLAN, temperature,
   undervoltage, versions, recent warnings. Problems are listed at the top of
-  each box. The page refreshes every minute.
+  each box; while a box has one, a badge in the header ("1 box to check")
+  leads to it. The tabs show how many boxes and groups there are. The page
+  refreshes every minute.
 - **Backups**: whenever cards or settings change, the box sends them (the
   same JSON as *System → Backup → Export*). The companion keeps the last 50 per
   box; download one and import it on the box (or a new box) in the web UI.
