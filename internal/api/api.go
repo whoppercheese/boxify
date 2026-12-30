@@ -81,7 +81,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/import", s.importJSON)
 	mux.HandleFunc("POST /api/v1/import/phoniebox", s.importPhoniebox)
 	mux.HandleFunc("GET /api/v1/wifi", s.wifiStatus)
-	mux.HandleFunc("GET /api/v1/wifi/scan", s.wifiScan)
 	mux.HandleFunc("POST /api/v1/wifi", s.wifiAdd)
 	mux.HandleFunc("DELETE /api/v1/wifi/{name}", s.wifiDelete)
 	mux.HandleFunc("POST /api/v1/wifi/setup", s.wifiOpenSetup)

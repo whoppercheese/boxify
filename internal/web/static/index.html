@@ -121,8 +121,7 @@
       <ul id="wifi-saved" class="list"></ul>
       <form id="wifi-form" class="form">
         <label><span data-i18n="wifiNetwork">Network</span>
-          <div class="row"><select id="wifi-ssid-select"></select><button type="button" id="wifi-rescan" aria-label="scan"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button></div>
-          <input id="wifi-ssid" name="ssid" maxlength="32" data-i18n-ph="wifiSsidManual" placeholder="Network name" autocomplete="off"></label>
+          <input id="wifi-ssid" name="ssid" maxlength="32" data-i18n-ph="wifiSsidManual" placeholder="Network name" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
         <label><span data-i18n="wifiPassword">Password</span><input type="password" name="password" autocomplete="off" maxlength="63"></label>
         <p id="wifi-known-hint" class="hint" hidden data-i18n="wifiKnownHint"></p>
         <button class="primary" type="submit" id="wifi-submit" data-i18n="wifiAdd">Add network</button>

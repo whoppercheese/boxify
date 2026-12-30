@@ -113,37 +113,6 @@ func (m *Manager) Saved(ctx context.Context) ([]Saved, error) {
 	return list, nil
 }
 
-type Visible struct {
-	SSID     string `json:"ssid"`
-	Signal   int    `json:"signal"`
-	Security string `json:"security"`
-}
-
-// Scan lists visible networks (strongest first, one entry per SSID).
-func (m *Manager) Scan(ctx context.Context) ([]Visible, error) {
-	out, err := m.Run(ctx, "nmcli", "-t", "-f", "SSID,SIGNAL,SECURITY", "device", "wifi", "list", "ifname", m.Interface, "--rescan", "auto")
-	if err != nil {
-		return nil, err
-	}
-	best := map[string]Visible{}
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		f := splitTerse(line)
-		if len(f) < 3 || f[0] == "" {
-			continue
-		}
-		sig, _ := strconv.Atoi(f[1])
-		if v, ok := best[f[0]]; !ok || sig > v.Signal {
-			best[f[0]] = Visible{SSID: f[0], Signal: sig, Security: f[2]}
-		}
-	}
-	list := make([]Visible, 0, len(best))
-	for _, v := range best {
-		list = append(list, v)
-	}
-	sort.Slice(list, func(i, j int) bool { return list[i].Signal > list[j].Signal })
-	return list, nil
-}
-
 // Add saves a WLAN (WPA-PSK or open). Higher priority is tried first.
 func (m *Manager) Add(ctx context.Context, ssid, psk string, priority int) error {
 	if ssid == "" || len(ssid) > 32 {
@@ -271,26 +240,4 @@ func (m *Manager) WaitConnected(ctx context.Context, timeout time.Duration) bool
 		}
 	}
 	return false
-}
-
-// MergeVisible joins scan results (strongest signal per SSID first; the
-// list without a name is left out).
-func MergeVisible(lists ...[]Visible) []Visible {
-	best := map[string]Visible{}
-	for _, l := range lists {
-		for _, v := range l {
-			if v.SSID == "" {
-				continue
-			}
-			if o, ok := best[v.SSID]; !ok || v.Signal > o.Signal {
-				best[v.SSID] = v
-			}
-		}
-	}
-	out := make([]Visible, 0, len(best))
-	for _, v := range best {
-		out = append(out, v)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Signal > out[j].Signal })
-	return out
 }

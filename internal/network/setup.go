@@ -25,9 +25,6 @@ type Setup struct {
 	// router at home was only restarting). Defaults 3 min / 45 s.
 	RetryEvery   time.Duration
 	RetryTimeout time.Duration
-	// Wait between scans when none found a network before the hotspot
-	// opens (default 4 s).
-	ScanWait time.Duration
 
 	mu       sync.Mutex
 	active   bool
@@ -35,7 +32,6 @@ type Setup struct {
 	ready    bool
 	openedAt time.Time
 	lastUse  time.Time
-	seen     []Visible // networks found before the hotspot opened
 }
 
 // Touch marks the setup page as in use; automatic retries wait meanwhile.
@@ -86,13 +82,6 @@ func (s *Setup) Active() bool {
 	return s.active
 }
 
-func (s *Setup) scanWait() time.Duration {
-	if s.ScanWait > 0 {
-		return s.ScanWait
-	}
-	return 4 * time.Second
-}
-
 func (s *Setup) log() *slog.Logger {
 	if s.Log == nil {
 		return slog.Default()
@@ -101,29 +90,6 @@ func (s *Setup) log() *slog.Logger {
 }
 
 func (s *Setup) start(ctx context.Context, announce bool) bool {
-	// While the hotspot is open the WLAN chip is an access point and finds
-	// no other networks, so look around once before opening it.
-	// Right after start the scan list can still be empty (radio just
-	// switched on): ask for a fresh scan and try again a few times.
-	var list []Visible
-	for try := 0; try < 4; try++ {
-		if l, err := s.M.Scan(ctx); err == nil && len(l) > 0 {
-			list = l
-			break
-		}
-		s.M.Run(ctx, "nmcli", "device", "wifi", "rescan", "ifname", s.M.Interface)
-		select {
-		case <-ctx.Done():
-			return false
-		case <-time.After(s.scanWait()):
-		}
-	}
-	s.log().Info("networks in range before opening the setup hotspot", "count", len(list))
-	if len(list) > 0 {
-		s.mu.Lock()
-		s.seen = list
-		s.mu.Unlock()
-	}
 	if err := s.M.StartHotspot(ctx, s.SSID, s.Password); err != nil {
 		s.log().Error("starting setup hotspot failed", "err", err)
 		return false
@@ -137,13 +103,6 @@ func (s *Setup) start(ctx context.Context, announce bool) bool {
 		s.OnStart()
 	}
 	return true
-}
-
-// Seen returns the networks found right before the hotspot opened.
-func (s *Setup) Seen() []Visible {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]Visible{}, s.seen...)
 }
 
 // Run watches the connection until ctx is done.
