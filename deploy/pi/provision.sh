@@ -196,6 +196,10 @@ case "$AUDIO" in
     ;;
   *) die "unknown AUDIO=$AUDIO" ;;
 esac
+# headless: no graphics driver, no camera/display probing at boot
+config_before="$(sha256sum < "$CONFIG_TXT")"
+sed -i -E 's/^(dtoverlay=vc4-kms-v3d.*|max_framebuffers=.*)$/#\1 (disabled by boxify)/; s/^(camera_auto_detect|display_auto_detect)=1$/\1=0/' "$CONFIG_TXT"
+[ "$(sha256sum < "$CONFIG_TXT")" = "$config_before" ] || NEEDS_REBOOT=1
 
 # dmix: go-librespot and the status sounds share the device
 cat > /etc/asound.conf <<EOF
@@ -344,12 +348,19 @@ if [ "$MODE" = live ] && [ -d /etc/cloud ] && [ ! -e /etc/cloud/cloud-init.disab
   touch /etc/cloud/cloud-init.disabled
   log "disabled cloud-init (first boot is done)"
 fi
+if [ -e /etc/cloud/cloud-init.disabled ]; then
+  install -d /etc/systemd/system-generators
+  ln -sfn /dev/null /etc/systemd/system-generators/cloud-init-generator
+fi
 
 [ "$MODE" = image ] || systemctl daemon-reload
 systemctl enable -q systemd-timesyncd systemd-time-wait-sync go-librespot boxify-agent avahi-daemon boxify-hostname
 
 # Not needed on a music box; each saves boot time or SD writes.
+systemctl set-default multi-user.target >/dev/null 2>&1 || true # no desktop target (udisks2 …)
 for unit in bluetooth.service hciuart.service triggerhappy.service triggerhappy.socket \
+            keyboard-setup.service console-setup.service e2scrub_reap.service \
+            sshswitch.service userconfig.service udisks2.service \
             ModemManager.service NetworkManager-wait-online.service dphys-swapfile.service \
             apt-daily.timer apt-daily-upgrade.timer man-db.timer e2scrub_all.timer \
             rpi-eeprom-update.service cups.service cups-browsed.service; do
@@ -358,6 +369,32 @@ for unit in bluetooth.service hciuart.service triggerhappy.service triggerhappy.
     log "disabled $unit"
   fi
 done
+
+# systemd generators run at every start (and at every reload): these only
+# cost time here – swap (none on a read-only box), GPT, TPM, hibernation.
+install -d /etc/systemd/system-generators
+for g in rpi-swap-generator zram-generator systemd-gpt-auto-generator \
+         systemd-tpm2-generator systemd-hibernate-resume-generator; do
+  ln -sfn /dev/null "/etc/systemd/system-generators/$g"
+done
+
+# NetworkManager in Raspberry Pi OS runs "netplan generate" at every start,
+# which also reloads systemd: ~6 s on a Pi 3. The image keeps its WLANs as
+# NetworkManager keyfiles in /data/network, so netplan isn't needed there –
+# unless it has a config of its own (e.g. a WLAN from cloud-init). The script
+# variant on a plain Raspberry Pi OS stores WLANs through netplan: keep it.
+if [ "$MODE" = firstboot ] && grep -qs '^path=/data/network' /etc/NetworkManager/conf.d/boxify.conf \
+   && [ -x /usr/sbin/netplan ] && ! ls /etc/netplan/*.yaml >/dev/null 2>&1; then
+  divert() { # divert <file> <replacement script>: the original stays as <file>.boxify-orig
+    [ -e "$1" ] || [ -e "$1.boxify-orig" ] || return 0
+    dpkg-divert --quiet --local --rename --divert "$1.boxify-orig" --add "$1"
+    printf '%s\n' "$2" > "$1"; chmod 755 "$1"
+  }
+  # the systemd generator (a link to it) and what NetworkManager calls
+  divert /usr/libexec/netplan/generate $'#!/bin/sh\n# boxify: netplan is not used (NetworkManager keyfiles in /data/network)\nexit 0'
+  divert /usr/sbin/netplan $'#!/bin/sh\n# boxify: skip "netplan generate" (NetworkManager runs it at every start)\n[ "$1" = generate ] && exit 0\nexec /usr/sbin/netplan.boxify-orig "$@"'
+  log "netplan skipped (WLANs are NetworkManager keyfiles)"
+fi
 
 if [ "$MODE" != live ]; then
   log "done ($MODE)"

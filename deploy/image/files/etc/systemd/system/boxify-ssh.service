@@ -8,6 +8,10 @@ After=local-fs.target regenerate_ssh_host_keys.service boxify-firstboot.service
 Type=oneshot
 ExecStart=/usr/lib/boxify/ssh.sh
 RemainAfterExit=yes
+# developers only: never slow down the start of the box
+Nice=19
+CPUWeight=idle
+IOSchedulingClass=idle
 
 [Install]
 WantedBy=multi-user.target
