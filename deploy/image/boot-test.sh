@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Boot the image twice in an emulated Raspberry Pi 3 (QEMU raspi3b) and keep
 # the serial console logs: first start (boxify-firstboot, reboots) and the
-# read-only start after it. No WLAN, sound or USB reader in the emulator –
+# read-only start after it (the image itself has no serial console; the test
+# adds one). No WLAN, sound or USB reader in the emulator –
 # this checks that the system comes up and boxify starts.
 #
 #   sudo deploy/image/boot-test.sh <image.img.xz> <log dir>
@@ -32,7 +33,7 @@ run() { # run <name> <seconds>
   timeout --foreground "$2" qemu-system-aarch64 -M raspi3b -m 1G -smp 4 -nographic -no-reboot \
     -kernel "$WORK/kernel8.img" -dtb "$WORK/bcm2710-rpi-3-b.dtb" -initrd "$WORK/initramfs8" \
     -drive "file=$IMG,if=sd,format=raw" \
-    -append "$CMDLINE console=ttyAMA1,115200 earlycon=pl011,0x3f201000 systemd.journald.forward_to_console=1 systemd.log_color=0" \
+    -append "$CMDLINE console=ttyAMA0,115200 loglevel=6 earlycon=pl011,0x3f201000 systemd.journald.forward_to_console=1 systemd.log_color=0" \
     -serial "file:$LOGS/$1.log" -serial "file:$LOGS/$1.uart1.log" -monitor none </dev/null 2> "$LOGS/$1.qemu.txt" || true
   log "boot $1 ended ($(wc -l < "$LOGS/$1.log") lines, uart1 $(wc -l < "$LOGS/$1.uart1.log") lines)"
   if [ -s "$LOGS/$1.qemu.txt" ]; then log "qemu: $(head -c 2000 "$LOGS/$1.qemu.txt")"; fi
