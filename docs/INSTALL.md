@@ -46,7 +46,7 @@ This builds `boxify-agent` for arm64, copies it with the sounds to the Pi and ru
 - finds the USB RFID reader,
 - sets up optional GPIO buttons (`BUTTONS=default`, see [HARDWARE.md](HARDWARE.md#buttons)),
 - makes go-librespot wait for the clock (no RTC on the Pi),
-- turns off what a music box doesn't need (Bluetooth, swap, apt timers, …),
+- turns off what a music box doesn't need (Bluetooth, swap, apt timers, desktop target, …) for a short boot ([BOOT.md](BOOT.md)),
 - prepares the setup hotspot.
 
 Options are environment variables, e.g. `AUDIO=usb READER_DEVICE=/dev/input/by-id/… tools/deploy-pi.sh pi@boxify.local`. Running it again updates the box. Reboot once after the first run (`REBOOT=1`).

@@ -118,6 +118,10 @@ in_root systemctl disable -q rpi-resize.service 2>/dev/null || true
 
 # the data partition takes the space after the system: no root resize
 sed -i -E 's/[[:space:]]+resize([[:space:]]|$)/\1/; s/[[:space:]]+init=[^[:space:]]*firstboot[^[:space:]]*//' "$R/boot/firmware/cmdline.txt"
+# faster start: no kernel messages on the serial port (115200 baud) and the
+# screen, no serial login
+sed -i -E 's/(^|[[:space:]])console=serial0,[0-9]+//; s/^[[:space:]]+//' "$R/boot/firmware/cmdline.txt"
+grep -qw quiet "$R/boot/firmware/cmdline.txt" || sed -i 's/$/ quiet/' "$R/boot/firmware/cmdline.txt"
 grep -q 'LABEL=boxify-data' "$R/etc/fstab" || \
   printf 'LABEL=boxify-data  /data  ext4  defaults,noatime,commit=5  0  2\n' >> "$R/etc/fstab"
 echo boxify > "$R/etc/hostname"
@@ -132,6 +136,9 @@ grep -q overlayroot <(in_root lsinitramfs /boot/firmware/initramfs8 2>/dev/null 
 # writers (first start, diagnosis, boxify-rw, provision) remount it briefly
 sed -i -E 's#^([^#[:space:]]+[[:space:]]+/boot/firmware[[:space:]]+vfat[[:space:]]+)defaults#\1defaults,ro#' "$R/etc/fstab"
 grep -qE '[[:space:]]/boot/firmware[[:space:]]+vfat[[:space:]]+defaults,ro' "$R/etc/fstab" || { log "fstab: /boot/firmware not made read-only"; exit 1; }
+# no check of the boot partition at every start (~2 s, in the boot path): it
+# is read-only, only written for moments (first start, diagnosis, boxify-rw)
+sed -i -E 's#^([^#[:space:]]+[[:space:]]+/boot/firmware[[:space:]]+vfat[[:space:]]+[^[:space:]]+[[:space:]]+[0-9]+[[:space:]]+)[0-9]+#\10#' "$R/etc/fstab"
 log "cmdline: $(cat "$R/boot/firmware/cmdline.txt")"
 log "rfkill state in image: $(for f in "$R"/var/lib/systemd/rfkill/*; do [ -e "$f" ] && printf '%s=%s ' "$(basename "$f")" "$(cat "$f")"; done)"
 log "boot partition: $(find "$R/boot/firmware" -maxdepth 1 \( -name '*.txt' -o -name user-data -o -name meta-data -o -name network-config \) -printf '%f ')"

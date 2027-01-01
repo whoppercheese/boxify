@@ -58,6 +58,10 @@ const (
 	errorBurstWindow = 30 * time.Second
 	resumeSaveEvery  = 60 * time.Second
 	noSessionSound   = 60 * time.Second
+	// While there is no Spotify session, ask go-librespot often: at boot the
+	// ready sound should come right after the login (it is a local request).
+	sessionPollWaiting = 250 * time.Millisecond
+	sessionPollReady   = 30 * time.Second
 )
 
 type Agent struct {
@@ -542,7 +546,7 @@ func (a *Agent) Tick(ctx context.Context) {
 // Run drives the agent until ctx is done: cards from the reader, events from
 // go-librespot, session checks and ticks.
 func (a *Agent) Run(ctx context.Context, cards <-chan string, events <-chan librespot.Event) {
-	session := time.NewTicker(2 * time.Second)
+	session := time.NewTicker(sessionPollWaiting)
 	defer session.Stop()
 	tick := time.NewTicker(15 * time.Second)
 	defer tick.Stop()
@@ -563,9 +567,9 @@ func (a *Agent) Run(ctx context.Context, cards <-chan string, events <-chan libr
 			a.CheckSession(ctx)
 			a.mu.Lock()
 			if a.loggedIn {
-				session.Reset(30 * time.Second)
+				session.Reset(sessionPollReady)
 			} else {
-				session.Reset(2 * time.Second)
+				session.Reset(sessionPollWaiting)
 			}
 			a.mu.Unlock()
 		case <-tick.C:

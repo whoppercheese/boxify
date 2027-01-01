@@ -94,6 +94,8 @@ fi
 
 # 5. done with cloud-init; read-only system from the next start
 touch /etc/cloud/cloud-init.disabled 2>/dev/null || true
+install -d /etc/systemd/system-generators # its generator still runs at every start otherwise
+ln -sfn /dev/null /etc/systemd/system-generators/cloud-init-generator
 if [ "$READ_ONLY" != no ]; then
   grep -q 'overlayroot=' "$CMDLINE" || sed -i 's/^/overlayroot=tmpfs:recurse=0 /' "$CMDLINE"
   echo "read-only system enabled"
